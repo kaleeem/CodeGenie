@@ -68,6 +68,7 @@ export const getAllPlaygroundForUser = async () => {
     return playground;
   } catch (error) {
     console.log(error);
+    return [];
   }
 };
 
@@ -93,6 +94,7 @@ export const createPlayground = async (data: {
     return playground;
   } catch (error) {
     console.log(error);
+    return null;
   }
 };
 
@@ -134,20 +136,19 @@ export const editProjectById = async (
   }
 };
 
-export const duplicateProjectById = async (id: string) => {
+export const duplicateProjectById = async (id: string): Promise<void> => {
   try {
     const user = await currentUser();
     if (!user?.id) return;
     const originalPlayground = await db.playground.findFirst({
       where: { id, userId: user.id },
       include: { templateFiles: true },
-      // todo: add tempalte files
     });
     if (!originalPlayground) {
       throw new Error("Original playground not found");
     }
 
-    const duplicatedPlayground = await db.playground.create({
+    await db.playground.create({
       data: {
         title: `${originalPlayground.title} (Copy)`,
         description: originalPlayground.description,
@@ -155,14 +156,16 @@ export const duplicateProjectById = async (id: string) => {
         userId: originalPlayground.userId,
 
         templateFiles: {
-          create: originalPlayground.templateFiles.map((f) => ({ content: f.content! })),
+          create: originalPlayground.templateFiles.map((f) => ({
+            content: f.content ?? {},
+          })),
         },
       },
     });
 
     revalidatePath("/dashboard");
-    return duplicatedPlayground;
   } catch (error) {
     console.error("Error duplicating project:", error);
+    throw error;
   }
 };
