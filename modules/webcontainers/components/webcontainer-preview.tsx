@@ -185,14 +185,29 @@ const WebContainerPreview = ({
         setCurrentStep(4);
 
         // STEP-4 Start The Server
+        let startScript = "start";
+        try {
+          const packageJsonRaw = await instance.fs.readFile("package.json", "utf8");
+          const pkg = JSON.parse(packageJsonRaw) as { scripts?: Record<string, string> };
+          const scripts = pkg.scripts ?? {};
+          if (scripts.dev) {
+            startScript = "dev";
+          } else if (scripts.serve) {
+            startScript = "serve";
+          } else if (scripts.start) {
+            startScript = "start";
+          }
+        } catch {
+          startScript = "start";
+        }
 
         if (terminalRef.current?.writeToTerminal) {
           terminalRef.current.writeToTerminal(
-            "🚀 Starting development server...\r\n"
+            `🚀 Starting development server (npm run ${startScript})...\r\n`
           );
         }
 
-        const startProcess = await instance.spawn("npm", ["run", "start"]);
+        const startProcess = await instance.spawn("npm", ["run", startScript]);
 
         instance.on("server-ready", (port: number, url: string) => {
           if (terminalRef.current?.writeToTerminal) {

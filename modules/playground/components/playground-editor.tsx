@@ -130,10 +130,12 @@ export const PlaygroundEditor = ({
   )
 
   // Clear current suggestion
-  const clearCurrentSuggestion = useCallback(() => {
+  const clearCurrentSuggestion = useCallback((keepAcceptedLock = false) => {
     console.log("Clearing current suggestion")
     currentSuggestionRef.current = null
-    suggestionAcceptedRef.current = false
+    if (!keepAcceptedLock) {
+      suggestionAcceptedRef.current = false
+    }
     if (editorRef.current) {
       editorRef.current.trigger("ai", "editor.action.inlineSuggest.hide", null)
     }
@@ -216,10 +218,10 @@ export const PlaygroundEditor = ({
 
       console.log("SUCCESS: Suggestion accepted, new position:", `${endLine}:${endColumn}`)
 
-      // Clear the suggestion
-      clearCurrentSuggestion()
+      // Clear the suggestion while keeping the re-accept lock until the cooldown expires
+      clearCurrentSuggestion(true)
 
-      // Call the parent's accept handler
+      // Call the parent's accept handler (clears hook state without re-inserting)
       onAcceptSuggestion(editor, monaco)
 
       return true

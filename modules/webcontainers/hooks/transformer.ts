@@ -20,6 +20,13 @@ interface WebContainerDirectory {
 
 type WebContainerFileSystem = Record<string, WebContainerFile | WebContainerDirectory>;
 
+function getItemKey(item: TemplateItem): string {
+  if ("folderName" in item && item.folderName && "items" in item) {
+    return item.folderName;
+  }
+  return item.fileExtension ? `${item.filename}.${item.fileExtension}` : item.filename;
+}
+
 export function transformToWebContainerFormat(template: { folderName: string; items: TemplateItem[] }): WebContainerFileSystem {
   function processItem(item: TemplateItem): WebContainerFile | WebContainerDirectory {
     if (item.folderName && item.items) {
@@ -27,10 +34,7 @@ export function transformToWebContainerFormat(template: { folderName: string; it
       const directoryContents: WebContainerFileSystem = {};
       
       item.items.forEach(subItem => {
-        const key = subItem.fileExtension 
-          ? `${subItem.filename}.${subItem.fileExtension}`
-          : subItem.folderName!;
-        directoryContents[key] = processItem(subItem);
+        directoryContents[getItemKey(subItem)] = processItem(subItem);
       });
 
       return {
@@ -49,11 +53,8 @@ export function transformToWebContainerFormat(template: { folderName: string; it
   const result: WebContainerFileSystem = {};
   
   template.items.forEach(item => {
-    const key = item.fileExtension 
-      ? `${item.filename}.${item.fileExtension}`
-      : item.folderName!;
-    result[key] = processItem(item);
+    result[getItemKey(item)] = processItem(item);
   });
 
   return result;
-}1
+}
