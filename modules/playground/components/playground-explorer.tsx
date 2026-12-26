@@ -63,8 +63,8 @@ type TemplateItem = TemplateFile | TemplateFolder;
 
 interface TemplateFileTreeProps {
   data: TemplateItem;
-  onFileSelect?: (file: TemplateFile) => void;
-  selectedFile?: TemplateFile;
+  onFileSelect?: (file: TemplateFile, parentPath?: string) => void;
+  selectedFile?: TemplateFile & { id?: string };
   title?: string;
   onAddFile?: (file: TemplateFile, parentPath: string) => void;
   onAddFolder?: (folder: TemplateFolder, parentPath: string) => void;
@@ -210,8 +210,8 @@ export function TemplateFileTree({
 
 interface TemplateNodeProps {
   item: TemplateItem;
-  onFileSelect?: (file: TemplateFile) => void;
-  selectedFile?: TemplateFile;
+  onFileSelect?: (file: TemplateFile, parentPath?: string) => void;
+  selectedFile?: TemplateFile & { id?: string };
   level: number;
   path?: string;
   onAddFile?: (file: TemplateFile, parentPath: string) => void;
@@ -257,12 +257,18 @@ function TemplateNode({
 
   if (!isFolder) {
     const file = item as TemplateFile;
-    const fileName = `${file.filename}.${file.fileExtension}`;
+    const fileName = file.fileExtension
+      ? `${file.filename}.${file.fileExtension}`
+      : file.filename;
+    const fullPath = path ? `${path}/${fileName}` : fileName;
 
-    const isSelected =
+    const isSelected = Boolean(
       selectedFile &&
-      selectedFile.filename === file.filename &&
-      selectedFile.fileExtension === file.fileExtension;
+        (selectedFile.id
+          ? selectedFile.id === fullPath
+          : selectedFile.filename === file.filename &&
+            selectedFile.fileExtension === file.fileExtension)
+    );
 
     const handleRename = () => {
       setIsRenameDialogOpen(true);
@@ -287,7 +293,7 @@ function TemplateNode({
         <div className="flex items-center group">
           <SidebarMenuButton
             isActive={isSelected}
-            onClick={() => onFileSelect?.(file)}
+            onClick={() => onFileSelect?.(file, path)}
             className="flex-1"
           >
             <File className="h-4 w-4 mr-2 shrink-0" />

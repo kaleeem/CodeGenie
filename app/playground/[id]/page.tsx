@@ -28,7 +28,7 @@ import ToggleAI from "@/modules/playground/components/toggle-ai";
 import { useAISuggestions } from "@/modules/playground/hooks/useAISuggestion";
 import { useFileExplorer } from "@/modules/playground/hooks/useFileExplorer";
 import { usePlayground } from "@/modules/playground/hooks/usePlayground";
-import { findFilePath } from "@/modules/playground/lib";
+import { updateFileContentByPath } from "@/modules/playground/lib";
 import {
   TemplateFile,
   TemplateFolder,
@@ -171,64 +171,47 @@ const MainPlaygroundPage = () => {
   const activeFile = openFiles.find((file) => file.id === activeFileId);
   const hasUnsavedChanges = openFiles.some((file) => file.hasUnsavedChanges);
 
-  const handleFileSelect = (file: TemplateFile) => {
-    openFile(file);
+  const handleFileSelect = (file: TemplateFile, parentPath?: string) => {
+    openFile(file, parentPath);
   };
 
   const handleSave = useCallback(
     async (fileId?: string) => {
-      const targetFileId = fileId || activeFileId;
+      const targetFileId = fileId || useFileExplorer.getState().activeFileId;
       if (!targetFileId) return;
 
-      const fileToSave = openFiles.find((f) => f.id === targetFileId);
+      const latestOpenFiles = useFileExplorer.getState().openFiles;
+      const fileToSave = latestOpenFiles.find((f) => f.id === targetFileId);
 
       if (!fileToSave) return;
 
       const latestTemplateData = useFileExplorer.getState().templateData;
-      if (!latestTemplateData) return
+      if (!latestTemplateData) return;
 
       try {
-            const filePath = findFilePath(fileToSave, latestTemplateData);
-        if (!filePath) {
-          toast.error(
-            `Could not find path for file: ${fileToSave.filename}.${fileToSave.fileExtension}`
-          );
+        const filePath = fileToSave.id;
+        const { updated: updatedTemplateData, found } = updateFileContentByPath(
+          latestTemplateData,
+          filePath,
+          fileToSave.content
+        );
+
+        if (!found) {
+          toast.error(`Could not find path for file: ${filePath}`);
           return;
         }
 
-   const updatedTemplateData = JSON.parse(
-          JSON.stringify(latestTemplateData)
-        );
-
-          const updateFileContent = (items: TemplateFolder["items"]): TemplateFolder["items"] =>
-          items.map((item) => {
-            if ("folderName" in item) {
-              return { ...item, items: updateFileContent(item.items) };
-            } else if (
-              item.filename === fileToSave.filename &&
-              item.fileExtension === fileToSave.fileExtension
-            ) {
-              return { ...item, content: fileToSave.content };
-            }
-            return item;
-          });
-        updatedTemplateData.items = updateFileContent(
-          updatedTemplateData.items
-        );
-
-          // Sync with WebContainer
-        if (writeFileSync) {
+        // Sync with WebContainer when booted
+        if (instance && writeFileSync) {
           await writeFileSync(filePath, fileToSave.content);
           lastSyncedContent.current.set(fileToSave.id, fileToSave.content);
-          if (instance && instance.fs) {
-            await instance.fs.writeFile(filePath, fileToSave.content);
-          }
         }
 
-           await saveTemplateData(updatedTemplateData);
+        await saveTemplateData(updatedTemplateData);
         setTemplateData(updatedTemplateData);
-// Update open files
-        const updatedOpenFiles = openFiles.map((f) =>
+
+        // Update open files using latest store state so sequential Save All does not clobber earlier saves
+        const updatedOpenFiles = useFileExplorer.getState().openFiles.map((f) =>
           f.id === targetFileId
             ? {
                 ...f,
@@ -240,11 +223,11 @@ const MainPlaygroundPage = () => {
         );
         setOpenFiles(updatedOpenFiles);
 
-    toast.success(
+        toast.success(
           `Saved ${fileToSave.filename}.${fileToSave.fileExtension}`
         );
       } catch (error) {
-         console.error("Error saving file:", error);
+        console.error("Error saving file:", error);
         toast.error(
           `Failed to save ${fileToSave.filename}.${fileToSave.fileExtension}`
         );
@@ -252,8 +235,6 @@ const MainPlaygroundPage = () => {
       }
     },
     [
-      activeFileId,
-      openFiles,
       writeFileSync,
       instance,
       saveTemplateData,
@@ -262,8 +243,10 @@ const MainPlaygroundPage = () => {
     ]
   );
 
-    const handleSaveAll = async () => {
-    const unsavedFiles = openFiles.filter((f) => f.hasUnsavedChanges);
+  const handleSaveAll = async () => {
+    const unsavedFiles = useFileExplorer
+      .getState()
+      .openFiles.filter((f) => f.hasUnsavedChanges);
 
     if (unsavedFiles.length === 0) {
       toast.info("No unsaved changes");
@@ -271,9 +254,11 @@ const MainPlaygroundPage = () => {
     }
 
     try {
-      await Promise.all(unsavedFiles.map((f) => handleSave(f.id)));
+      for (const file of unsavedFiles) {
+        await handleSave(file.id);
+      }
       toast.success(`Saved ${unsavedFiles.length} file(s)`);
-    } catch (error) {
+    } catch {
       toast.error("Failed to save some files");
     }
   };

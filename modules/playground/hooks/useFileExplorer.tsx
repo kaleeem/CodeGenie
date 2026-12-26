@@ -3,7 +3,7 @@ import { toast } from "sonner";
 
 import { TemplateFile, TemplateFolder } from "../lib/path-to-json";
 
-import { generateFileId } from "../lib";
+import { buildFilePath, generateFileId } from "../lib";
 
 interface OpenFile extends TemplateFile {
   id: string;
@@ -27,7 +27,7 @@ interface FileExplorerState {
   setActiveFileId: (fileId: string | null) => void;
 
   //   Functions
-  openFile: (file: TemplateFile) => void;
+  openFile: (file: TemplateFile, parentPath?: string) => void;
   closeFile: (fileId: string) => void;
   closeAllFiles: () => void;
 
@@ -90,8 +90,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   setOpenFiles: (files) => set({ openFiles: files }),
   setActiveFileId: (fileId) => set({ activeFileId: fileId }),
 
-  openFile: (file) => {
-    const fileId = generateFileId(file, get().templateData!);
+  openFile: (file, parentPath) => {
+    const fileId = generateFileId(file, get().templateData!, parentPath);
     const { openFiles } = get();
     const existingFile = openFiles.find((f) => f.id === fileId);
 
@@ -183,7 +183,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         await writeFileSync(filePath, newFile.content || "");
       }
 
-      get().openFile(newFile);
+      get().openFile(newFile, parentPath);
     } catch (error) {
       console.error("Error adding file:", error);
       toast.error("Failed to create file");
@@ -255,9 +255,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
           item.fileExtension !== file.fileExtension
       );
 
-      // Find and close the file if it's open
-      // Use the same ID generation logic as in openFile
-      const fileId = generateFileId(file, templateData);
+      // Find and close the file if it's open using its exact path ID
+      const fileId = buildFilePath(file, parentPath);
       const openFile = openFiles.find((f) => f.id === fileId);
       
       if (openFile) {
@@ -305,8 +304,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       const closeFilesInFolder = (folder: TemplateFolder, currentPath: string = "") => {
         folder.items.forEach((item) => {
           if ("filename" in item) {
-            // Generate the correct file ID using the same logic as openFile
-            const fileId = generateFileId(item, templateData);
+            const fileId = buildFilePath(item, currentPath);
             get().closeFile(fileId);
           } else if ("folderName" in item) {
             const newPath = currentPath ? `${currentPath}/${item.folderName}` : item.folderName;
@@ -338,10 +336,10 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     const { templateData, openFiles, activeFileId } = get();
     if (!templateData) return;
 
-    // Generate old and new file IDs using the same logic as openFile
-    const oldFileId = generateFileId(file, templateData);
+    // Generate old and new file IDs using the exact parent folder path
+    const oldFileId = buildFilePath(file, parentPath);
     const newFile = { ...file, filename: newFilename, fileExtension: newExtension };
-    const newFileId = generateFileId(newFile, templateData);
+    const newFileId = buildFilePath(newFile, parentPath);
 
     try {
       const updatedTemplateData = JSON.parse(
@@ -434,7 +432,30 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         } as TemplateFolder;
         currentFolder.items[folderIndex] = updatedFolder;
 
-        set({ templateData: updatedTemplateData });
+        const cleanParent = parentPath.replace(/^\/+|\/+$/g, "");
+        const oldPrefix = cleanParent
+          ? `${cleanParent}/${folder.folderName}/`
+          : `${folder.folderName}/`;
+        const newPrefix = cleanParent
+          ? `${cleanParent}/${newFolderName}/`
+          : `${newFolderName}/`;
+
+        const { openFiles, activeFileId } = get();
+        const updatedOpenFiles = openFiles.map((f) =>
+          f.id.startsWith(oldPrefix)
+            ? { ...f, id: newPrefix + f.id.slice(oldPrefix.length) }
+            : f
+        );
+        const updatedActiveFileId =
+          activeFileId && activeFileId.startsWith(oldPrefix)
+            ? newPrefix + activeFileId.slice(oldPrefix.length)
+            : activeFileId;
+
+        set({
+          templateData: updatedTemplateData,
+          openFiles: updatedOpenFiles,
+          activeFileId: updatedActiveFileId,
+        });
 
         // Use the passed saveTemplateData function
         await saveTemplateData(updatedTemplateData);
