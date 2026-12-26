@@ -11,34 +11,48 @@ export const toggleStarMarked = async (
   const user = await currentUser();
   const userId = user?.id;
   if (!userId) {
-    throw new Error("User Id is Required");
+    throw new Error("Unauthorized");
   }
 
   try {
+    const owned = await db.playground.findFirst({
+      where: { id: playgroundId, userId },
+      select: { id: true },
+    });
+    if (!owned) {
+      return { success: false, error: "Forbidden or playground not found" };
+    }
+
     if (isChecked) {
-      await db.starMark.create({
-        data: {
-          userId: userId!,
-          playgroundId,
-          isMarked: isChecked,
-        },
-      });
-    } else {
-        await db.starMark.delete({
+      await db.starMark.upsert({
         where: {
           userId_playgroundId: {
             userId,
-            playgroundId: playgroundId,
-
+            playgroundId,
           },
+        },
+        update: {
+          isMarked: true,
+        },
+        create: {
+          userId,
+          playgroundId,
+          isMarked: true,
+        },
+      });
+    } else {
+      await db.starMark.deleteMany({
+        where: {
+          userId,
+          playgroundId,
         },
       });
     }
 
-     revalidatePath("/dashboard");
+    revalidatePath("/dashboard");
     return { success: true, isMarked: isChecked };
   } catch (error) {
-       console.error("Error updating problem:", error);
+    console.error("Error updating problem:", error);
     return { success: false, error: "Failed to update problem" };
   }
 };
@@ -78,6 +92,9 @@ export const createPlayground = async (data: {
   description?: string;
 }) => {
   const user = await currentUser();
+  if (!user?.id) {
+    throw new Error("Unauthorized");
+  }
 
   const { template, title, description } = data;
 
@@ -87,7 +104,7 @@ export const createPlayground = async (data: {
         title: title,
         description: description,
         template: template,
-        userId: user?.id!,
+        userId: user.id,
       },
     });
 

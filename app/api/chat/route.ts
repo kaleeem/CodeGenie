@@ -1,5 +1,4 @@
-import { db } from "@/lib/db";
-import { error } from "console";
+import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
 
 interface ChatMessage {
@@ -61,6 +60,11 @@ Always provide clear, practical answers. Use proper code formatting when showing
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body: ChatRequest = await req.json();
     const { message, history = [] } = body;
 
