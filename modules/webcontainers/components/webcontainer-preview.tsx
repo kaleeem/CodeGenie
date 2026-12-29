@@ -362,10 +362,6 @@ const WebContainerPreview = ({
                   <span className="text-xs font-semibold text-[var(--ink)]">
                     Live preview
                   </span>
-                  <span className="inline-flex items-center gap-1.5 ml-1 text-[11px] text-[var(--muted-ink)]">
-                    <span className="size-1.5 rounded-full bg-[var(--status-ready)]" />
-                    Preview ready
-                  </span>
                 </div>
                 <div className="flex items-center gap-1">
                   <Button

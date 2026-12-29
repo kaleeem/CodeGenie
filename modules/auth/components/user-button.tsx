@@ -57,7 +57,7 @@ const UserButton = () => {
         <DropdownMenuItem asChild>
           <Link href="/dashboard" className="flex items-center cursor-pointer">
             <LayoutDashboard className="h-4 w-4 mr-2" />
-            Workspace
+            Projects
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

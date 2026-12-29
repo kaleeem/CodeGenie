@@ -210,8 +210,8 @@ export function StarChart({
           <stop offset="1" stopColor="var(--muted-ink)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <circle cx="187" cy="216" r="181" fill={`url(#${id}-halo)`} />
-      <circle cx="1073" cy="164" r="143" fill={`url(#${id}-halo)`} />
+      <circle cx="132" cy="162" r="175" fill={`url(#${id}-halo)`} opacity=".82" />
+      <circle cx="1148" cy="138" r="138" fill={`url(#${id}-halo)`} opacity=".82" />
       <g fill="var(--muted-ink)">
         {skyPoints.map(({ x, y, r, opacity }) => (
           <circle
@@ -219,11 +219,11 @@ export function StarChart({
             cx={x}
             cy={y}
             r={r}
-            opacity={opacity * (x > 390 && x < 890 ? 0.4 : 1)}
+            opacity={opacity * (x > 340 && x < 940 ? 0.22 : 0.85)}
           />
         ))}
       </g>
-      <g fill="none" stroke={`url(#${id}-sweep)`}>
+      <g fill="none" stroke={`url(#${id}-sweep)`} opacity=".62">
         <path d="M-100 366C136 14 779-84 1360 182M-98 408C144 56 812-41 1370 226M-106 444C240 102 873 27 1370 281" />
         <path
           d="M-76 443C261 301 804 199 1335 394"
@@ -233,12 +233,12 @@ export function StarChart({
       <g
         fill="none"
         stroke="var(--muted-ink)"
-        strokeOpacity=".32"
+        strokeOpacity=".22"
         strokeWidth=".75"
       >
         <path d="m98 79 68 26 66-43 61 30m-71 236 88-22 38 29M971 277l49 48 96-48 66 23m-48-220 57 27 35-21" />
       </g>
-      <g fill="var(--muted-ink)" opacity=".58">
+      <g fill="var(--muted-ink)" opacity=".42">
         {[
           [166, 105],
           [232, 62],
@@ -252,78 +252,85 @@ export function StarChart({
           <circle key={x} cx={x} cy={y} r="2" />
         ))}
       </g>
-      {flares.map(([x, y, size]) => (
-        <path
-          key={x}
-          transform={`translate(${x} ${y}) scale(${size / 7})`}
-          d="M0-7C.7-1.8 1.8-.7 7 0 1.8.7.7 1.8 0 7-.7 1.8-1.8.7-7 0-1.8-.7-.7-1.8 0-7Z"
-          fill="var(--headline)"
-          opacity=".8"
-        />
-      ))}
-      <g transform="translate(188 217) rotate(-26)">
-        <ellipse
-          rx="137"
-          ry="31"
-          fill="none"
-          stroke="var(--muted-ink)"
-          strokeOpacity=".28"
-        />
-        <ellipse
-          rx="154"
-          ry="39"
-          fill="none"
-          stroke="var(--muted-ink)"
-          strokeOpacity=".2"
-          strokeDasharray="2 4"
-        />
-        <circle
-          r="75"
-          fill={`url(#${id}-planet)`}
-          stroke={`url(#${id}-rim)`}
-        />
-        <path
-          d="M-64-36c28-17 78-17 121 2m-129 18c31-15 96-15 138 5m-127 52c25-8 77-7 106 6"
-          fill="none"
-          stroke="var(--headline)"
-          strokeOpacity=".15"
-        />
-        <path
-          d="M-137 0a137 31 0 0 0 274 0M-154 0a154 39 0 0 0 308 0"
-          fill="none"
-          stroke="var(--headline)"
-          strokeOpacity=".52"
-        />
-        <circle cx="119" cy="15" r="3.5" fill="var(--headline)" />
+      {flares.map(([x, y, size]) => {
+        const inCenterText = x > 340 && x < 940;
+        return (
+          <path
+            key={x}
+            transform={`translate(${x} ${y}) scale(${size / 7})`}
+            d="M0-7C.7-1.8 1.8-.7 7 0 1.8.7.7 1.8 0 7-.7 1.8-1.8.7-7 0-1.8-.7-.7-1.8 0-7Z"
+            fill="var(--headline)"
+            opacity={inCenterText ? ".24" : ".52"}
+          />
+        );
+      })}
+      <g className="cg-planet-drift-a" opacity=".82">
+        <g transform="translate(132 162) rotate(-26)">
+          <ellipse
+            rx="137"
+            ry="31"
+            fill="none"
+            stroke="var(--muted-ink)"
+            strokeOpacity=".24"
+          />
+          <ellipse
+            rx="154"
+            ry="39"
+            fill="none"
+            stroke="var(--muted-ink)"
+            strokeOpacity=".18"
+            strokeDasharray="2 4"
+          />
+          <circle
+            r="75"
+            fill={`url(#${id}-planet)`}
+            stroke={`url(#${id}-rim)`}
+          />
+          <path
+            d="M-64-36c28-17 78-17 121 2m-129 18c31-15 96-15 138 5m-127 52c25-8 77-7 106 6"
+            fill="none"
+            stroke="var(--headline)"
+            strokeOpacity=".15"
+          />
+          <path
+            d="M-137 0a137 31 0 0 0 274 0M-154 0a154 39 0 0 0 308 0"
+            fill="none"
+            stroke="var(--headline)"
+            strokeOpacity=".44"
+          />
+          <circle cx="119" cy="15" r="3.5" fill="var(--headline)" />
+        </g>
       </g>
-      <g transform="translate(1073 164) rotate(24)">
-        <ellipse
-          rx="102"
-          ry="37"
-          fill="none"
-          stroke="var(--muted-ink)"
-          strokeOpacity=".24"
-          strokeDasharray="2 5"
-        />
-        <circle
-          r="49"
-          fill={`url(#${id}-planet)`}
-          stroke={`url(#${id}-rim)`}
-        />
-        <path
-          d="M-35-19a14 9 0 1 0 22 4M3 14a20 13 0 0 0 31 10M9-30a7 4 0 1 0 9 4"
-          fill="none"
-          stroke="var(--headline)"
-          strokeOpacity=".18"
-        />
-        <circle
-          cx="87"
-          cy="19"
-          r="5"
-          fill={`url(#${id}-planet)`}
-          stroke="var(--muted-ink)"
-          strokeOpacity=".65"
-        />
+      <g className="cg-planet-drift-b" opacity=".82">
+        <g transform="translate(1148 138) rotate(24)">
+          <ellipse
+            rx="102"
+            ry="37"
+            fill="none"
+            stroke="var(--muted-ink)"
+            strokeOpacity=".24"
+            strokeDasharray="2 5"
+          />
+          <circle
+            r="49"
+            fill={`url(#${id}-planet)`}
+            stroke={`url(#${id}-rim)`}
+          />
+          <path
+            d="M-35-19a14 9 0 1 0 22 4M3 14a20 13 0 0 0 31 10M9-30a7 4 0 1 0 9 4"
+            fill="none"
+            stroke="var(--headline)"
+            strokeOpacity=".18"
+          />
+          <circle
+            cx="87"
+            cy="19"
+            r="5"
+            fill={`url(#${id}-planet)`}
+            stroke="var(--muted-ink)"
+            strokeOpacity=".65"
+          />
+        </g>
       </g>
     </svg>
   );
@@ -423,10 +430,8 @@ function Orbit({ id }: { id: string }) {
 const showcaseCode = `export default function App() {
   return (
     <main className="hero">
-      <span>THE STARTER PROJECT</span>
       <h1>Hello, builder.</h1>
       <p>Big ideas start with a line of code.</p>
-      <a href="#start">Explore the starter ↗</a>
     </main>
   );
 }`;
@@ -475,11 +480,7 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
           ))}
         </div>
         <span className="mx-auto truncate font-mono text-xs text-[#c7c0ce]">
-          starter-project <span className="mx-1.5 text-[#928a9b]">/</span>{" "}
-          workspace
-        </span>
-        <span className="hidden items-center gap-1.5 text-xs text-[#c7c0ce] sm:flex">
-          <span className="size-1.5 rounded-full bg-[#88c4ad]" /> Preview ready
+          app <span className="mx-1.5 text-[#928a9b]">/</span> App.tsx
         </span>
       </div>
 
@@ -496,7 +497,7 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
               EXPLORER
             </div>
             <div className="flex items-center gap-1.5 px-1 pb-2 text-xs font-medium">
-              starter-project
+              app
             </div>
             {["App.tsx", "style.css", "package.json"].map((file, i) => (
               <div
@@ -527,7 +528,19 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
                   <span className="mr-3 inline-block w-4 text-right text-[#a19aab]">
                     {i + 1}
                   </span>
-                  <Highlight>{line}</Highlight>
+                  {!compact && i === 4 ? (
+                    <>
+                      <span className="cg-code-typing">
+                        <Highlight>{line}</Highlight>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="cg-code-caret ml-0.5 inline-block h-[13px] w-[1.5px] translate-y-[2px] bg-[#c084fc]"
+                      />
+                    </>
+                  ) : (
+                    <Highlight>{line}</Highlight>
+                  )}
                 </span>
               ))}
           </pre>
@@ -544,33 +557,21 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
           >
             <Orbit id={compact ? "signin-orbit" : "home-orbit"} />
             <div className="absolute inset-0 bg-gradient-to-r from-[#211a2a] via-[#211a2a]/45 to-transparent" />
-            <div className="relative px-6 py-10 lg:px-7">
-              <span className="font-mono text-xs tracking-[.12em] text-[#d1bedf]">
-                THE STARTER PROJECT
-              </span>
-              <div className="mt-2 text-3xl font-bold tracking-[-.06em] lg:text-[38px]">
+            <div className="relative px-6 py-12 lg:px-7">
+              <div className="text-3xl font-bold tracking-[-.06em] lg:text-[38px]">
                 Hello, builder.
               </div>
-              <p className="mt-1 text-sm text-[#e0d5e4]">
+              <p className="mt-2 text-sm text-[#e0d5e4]">
                 Big ideas start with a line of code.
               </p>
-              <span className="mt-4 inline-flex items-center gap-2 rounded-md border border-[#80738b] bg-[#211a2a] px-2.5 py-1.5 text-xs text-[#efe8f3]">
-                Explore the starter ↗
-              </span>
             </div>
           </div>
         </div>
       </div>
 
       {!compact && (
-        <div className="flex min-h-10 flex-wrap items-center gap-x-5 gap-y-1 border-t border-[#302d37] px-4 py-2 font-mono text-xs">
-          <span className="flex items-center gap-2 text-[#e5dbe9]">
-            Terminal
-          </span>
-          <span className="text-[#a7d4c1]">✓ Preview ready</span>
-          <span className="ml-auto hidden text-[#bcb4c6] sm:inline">
-            UTF-8 &nbsp; · &nbsp; TypeScript
-          </span>
+        <div className="flex min-h-10 items-center border-t border-[#302d37] px-4 py-2 font-mono text-xs text-[#e5dbe9]">
+          Terminal
         </div>
       )}
     </div>

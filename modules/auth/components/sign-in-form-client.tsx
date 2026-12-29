@@ -30,7 +30,7 @@ const SignInFormClient = () => {
           Welcome to CodeGenie.
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[var(--muted-ink)]">
-          Sign in to open your workspace and start building.
+          Sign in to open your projects and start building.
         </p>
 
         <div className="mt-7 grid gap-3">
@@ -58,22 +58,14 @@ const SignInFormClient = () => {
             </Button>
           </form>
         </div>
-
-        <p className="mt-4 text-sm leading-relaxed text-[var(--muted-ink)]">
-          Authenticated via NextAuth OAuth. Your projects and files are saved
-          securely to your account.
-        </p>
       </section>
 
-      <div className="relative isolate hidden min-w-0 overflow-hidden rounded-2xl border border-[var(--line)] bg-[radial-gradient(ellipse_at_center,var(--glow),var(--panel))] px-5 pb-5 pt-16 lg:block xl:px-8 xl:pb-8 xl:pt-20">
+      <div className="relative isolate hidden min-w-0 overflow-hidden rounded-2xl border border-[var(--line)] bg-[radial-gradient(ellipse_at_center,var(--glow),var(--panel))] p-6 lg:flex lg:items-center xl:p-8">
         <StarChart
           id="signin-sky"
           className="absolute inset-0 -z-10 size-full opacity-75"
         />
         <EditorMock compact />
-        <p className="mt-5 text-sm text-[var(--muted-ink)]">
-          Your code and preview, side by side.
-        </p>
       </div>
     </main>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
@@ -13,64 +14,63 @@ import { cn } from "@/lib/utils";
 export function Header() {
   const pathname = usePathname();
   const user = useCurrentUser();
+  const [scrolled, setScrolled] = useState(false);
 
-  const isHome = pathname === "/";
-  const isWorkspace =
+  const isLanding = pathname === "/";
+  const isProjects =
     pathname.startsWith("/dashboard") || pathname.startsWith("/playground");
   const isSignIn = pathname.startsWith("/auth/sign-in");
 
+  useEffect(() => {
+    if (!isLanding) {
+      setScrolled(false);
+      return;
+    }
+
+    const update = () => {
+      setScrolled(window.scrollY > 40);
+    };
+
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [isLanding]);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--base)]/95 backdrop-blur-sm">
+    <header
+      className={cn(
+        "z-40 border-b border-[var(--line)] bg-[var(--base)]/95 backdrop-blur-sm",
+        isLanding
+          ? cn(
+              "fixed inset-x-0 top-0 transition-[transform,opacity] duration-200",
+              !scrolled &&
+                "-translate-y-full opacity-0 pointer-events-none focus-within:translate-y-0 focus-within:opacity-100 focus-within:pointer-events-auto"
+            )
+          : "sticky top-0"
+      )}
+    >
       <div className="mx-auto flex min-h-[72px] max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-8">
         <BrandLink href="/" />
 
-        <nav
-          aria-label="Main navigation"
-          className="hidden items-center gap-1 md:flex"
-        >
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <Button
             variant="ghost"
+            size="sm"
             asChild
             className={cn(
-              isHome && "bg-[var(--raised)] text-[var(--ink)]"
-            )}
-          >
-            <Link href="/" aria-current={isHome ? "page" : undefined}>
-              Overview
-            </Link>
-          </Button>
-          <Button
-            variant="ghost"
-            asChild
-            className={cn(
-              isWorkspace && "bg-[var(--raised)] text-[var(--ink)]"
+              isProjects && "bg-[var(--raised)] text-[var(--ink)]"
             )}
           >
             <Link
               href="/dashboard"
-              aria-current={isWorkspace ? "page" : undefined}
+              aria-current={isProjects ? "page" : undefined}
             >
-              Workspace
+              Projects
             </Link>
           </Button>
-        </nav>
-
-        <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />
           {user ? (
-            <>
-              {!isWorkspace && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  asChild
-                  className="md:hidden"
-                >
-                  <Link href="/dashboard">Workspace</Link>
-                </Button>
-              )}
-              <UserButton />
-            </>
+            <UserButton />
           ) : (
             !isSignIn && (
               <Button variant="secondary" size="sm" asChild className="px-3.5">

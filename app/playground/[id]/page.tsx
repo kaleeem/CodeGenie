@@ -353,7 +353,7 @@ const MainPlaygroundPage = () => {
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Back to workspace</TooltipContent>
+              <TooltipContent>Back to projects</TooltipContent>
             </Tooltip>
 
             <Tooltip>

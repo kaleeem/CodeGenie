@@ -181,3 +181,413 @@
     }
   }
 }
+
+/* =====================================================================
+ * Homepage "Awakening" reveal (first session visit only; 5.2s total)
+ * ===================================================================== */
+
+/* Phase 1: Arrival (0-0.8s) */
+@keyframes cg-lamp-arrival {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Ambient purple glow spans Phases 1-4 (0-4.6s) and settles softly */
+@keyframes cg-glow-ambient-seq {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.75);
+  }
+  17% {
+    opacity: 0.28;
+    transform: translate(-50%, -50%) scale(0.88);
+  }
+  39% {
+    opacity: 0.56;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  85% {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scale(1.02);
+  }
+  100% {
+    opacity: 0.48;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* Golden body highlight warms during Phase 1-2 and settles */
+@keyframes cg-glow-gold-seq {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.4;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.52;
+  }
+}
+
+@keyframes cg-sheen-awakening {
+  0% {
+    opacity: 0.35;
+  }
+  48% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0.62;
+  }
+}
+
+/* Concentrated spout glow awakens at 0.8s, peaks at 2.4-3.0s, settles at 4.0s */
+@keyframes cg-glow-spout-seq {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  20% {
+    opacity: 0.35;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  52% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  78% {
+    opacity: 0.64;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+  100% {
+    opacity: 0.44;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes cg-reflection-seq {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.5;
+  }
+}
+
+/* Phase 3-4: Smoke streams emerge (1.8-3.2s) & dissipate (3.2-4.0s) */
+@keyframes cg-smoke-flow {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 230;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+  24% {
+    opacity: 0.86;
+  }
+  62% {
+    opacity: 0.62;
+    stroke-dashoffset: 0;
+    transform: translate3d(-4px, -6px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -45;
+    transform: translate3d(-8px, -16px, 0) scale(1.08);
+  }
+}
+
+/* Phase 4: Small dissolving particles drift upward and fade */
+@keyframes cg-smoke-particle-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.6);
+  }
+  30% {
+    opacity: 0.72;
+  }
+  75% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-6px, -22px, 0) scale(1.15);
+  }
+}
+
+/* Phase 5: CodeGenie brand name (3.8-4.7s) */
+@keyframes cg-brand-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    letter-spacing: -0.04em;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: -0.07em;
+  }
+}
+
+/* Phase 6: Tagline, CTA, Scroll cue (4.5-5.2s) */
+@keyframes cg-intro-item-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Below-the-fold subtle space & editor animations */
+@keyframes cg-planet-float-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(3px, -5px, 0);
+  }
+}
+
+@keyframes cg-planet-float-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-4px, 4px, 0);
+  }
+}
+
+@keyframes cg-editor-type {
+  0%,
+  12% {
+    clip-path: inset(0 100% 0 0);
+  }
+  42%,
+  90% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes cg-caret-blink {
+  0%,
+  49% {
+    opacity: 0.9;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Completed hero default states (shown on reload / repeat visits in session) */
+.cg-lamp-glow-ambient {
+  opacity: 0.48;
+}
+
+.cg-lamp-glow-gold {
+  opacity: 0.52;
+}
+
+.cg-lamp-glow-spout {
+  opacity: 0.44;
+}
+
+.cg-lamp-reflection {
+  opacity: 0.5;
+}
+
+.cg-lamp-body-sheen {
+  opacity: 0.62;
+}
+
+.cg-smoke-stream,
+.cg-smoke-particle {
+  opacity: 0;
+}
+
+.cg-lamp-title {
+  letter-spacing: -0.07em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Phase 1: Arrival (0-0.8s) */
+  .cg-lamp-body {
+    transform-origin: center 65%;
+    animation: cg-lamp-arrival 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0s both;
+  }
+
+  /* Phases 1-4: Multi-layer lighting choreography */
+  .cg-lamp-glow-ambient {
+    animation: cg-glow-ambient-seq 4.6s ease-in-out 0s both;
+  }
+
+  .cg-lamp-glow-gold {
+    animation: cg-glow-gold-seq 4.2s ease-in-out 0s both;
+  }
+
+  .cg-lamp-body-sheen {
+    animation: cg-sheen-awakening 3.4s ease-in-out 0.6s both;
+  }
+
+  .cg-lamp-glow-spout {
+    animation: cg-glow-spout-seq 3.4s ease-in-out 0.8s both;
+  }
+
+  .cg-lamp-reflection {
+    animation: cg-reflection-seq 4s ease-out 0.1s both;
+  }
+
+  /* Phases 3-4: Summoning & Dissipation (1.8-4.0s) */
+  .cg-smoke-stream-1 {
+    animation: cg-smoke-flow 2.1s cubic-bezier(0.25, 0.8, 0.35, 1) 1.8s both;
+  }
+
+  .cg-smoke-stream-2 {
+    animation: cg-smoke-flow 1.95s cubic-bezier(0.22, 0.85, 0.36, 1) 1.98s both;
+  }
+
+  .cg-smoke-stream-3 {
+    animation: cg-smoke-flow 1.8s cubic-bezier(0.22, 0.85, 0.36, 1) 2.15s both;
+  }
+
+  .cg-smoke-particle-1 {
+    animation: cg-smoke-particle-drift 1.25s ease-out 2.6s both;
+  }
+
+  .cg-smoke-particle-2 {
+    animation: cg-smoke-particle-drift 1.3s ease-out 2.7s both;
+  }
+
+  .cg-smoke-particle-3 {
+    animation: cg-smoke-particle-drift 1.2s ease-out 2.8s both;
+  }
+
+  .cg-smoke-particle-4 {
+    animation: cg-smoke-particle-drift 1.15s ease-out 2.85s both;
+  }
+
+  .cg-smoke-particle-5 {
+    animation: cg-smoke-particle-drift 1.1s ease-out 2.9s both;
+  }
+
+  /* Phase 5: Brand Reveal (3.8-4.7s) */
+  .cg-lamp-title {
+    animation: cg-brand-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) 3.8s both;
+  }
+
+  /* Phase 6: Product Introduction (4.5-5.2s) */
+  .cg-lamp-tagline {
+    animation: cg-intro-item-reveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) 4.5s both;
+  }
+
+  .cg-lamp-cta {
+    animation: cg-intro-item-reveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 4.68s both;
+  }
+
+  .cg-lamp-scroll {
+    animation: cg-intro-item-reveal 0.35s ease-out 4.85s both;
+  }
+
+  /* Below-the-fold subtle ambient motion */
+  .cg-planet-drift-a {
+    animation: cg-planet-float-a 22s ease-in-out infinite;
+  }
+
+  .cg-planet-drift-b {
+    animation: cg-planet-float-b 26s ease-in-out infinite;
+  }
+
+  .cg-code-typing {
+    display: inline-block;
+    vertical-align: bottom;
+    animation: cg-editor-type 6.5s steps(36, end) 1 both;
+  }
+
+  .cg-code-caret {
+    display: inline-block;
+    animation: cg-caret-blink 1.05s step-end infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-lamp-body,
+  .cg-lamp-title,
+  .cg-lamp-tagline,
+  .cg-lamp-cta,
+  .cg-lamp-scroll,
+  .cg-scroll-reveal {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .cg-lamp-glow-ambient {
+    animation: none !important;
+    opacity: 0.48 !important;
+  }
+
+  .cg-lamp-glow-gold {
+    animation: none !important;
+    opacity: 0.52 !important;
+  }
+
+  .cg-lamp-glow-spout {
+    animation: none !important;
+    opacity: 0.44 !important;
+  }
+
+  .cg-lamp-reflection {
+    animation: none !important;
+    opacity: 0.5 !important;
+  }
+
+  .cg-lamp-body-sheen {
+    animation: none !important;
+    opacity: 0.62 !important;
+  }
+
+  .cg-smoke-stream,
+  .cg-smoke-particle,
+  .cg-code-caret {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .cg-planet-drift-a,
+  .cg-planet-drift-b,
+  .cg-code-typing {
+    animation: none !important;
+    clip-path: none !important;
+    transform: none !important;
+  }
+}

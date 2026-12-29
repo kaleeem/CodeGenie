@@ -219,17 +219,9 @@ export default function ProjectTable({
       />
 
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-sm font-medium text-[var(--muted-ink)]">
-            Workspace
-          </p>
-          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-.065em] text-[var(--ink)]">
-            Projects
-          </h1>
-          <p className="mt-3 text-base text-[var(--muted-ink)]">
-            Open a project or start with a new template.
-          </p>
-        </div>
+        <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-.065em] text-[var(--ink)]">
+          Projects
+        </h1>
 
         <Button onClick={() => openNewProjectModal(null)}>
           <Plus className="h-4 w-4" />
@@ -385,7 +377,7 @@ export default function ProjectTable({
             <p className="text-sm text-[var(--muted-ink)]">
               {projects.length > 0
                 ? "Try a different search or clear your filters."
-                : "Create a project to see it in your workspace."}
+                : "Create a project to get started."}
             </p>
             {projects.length > 0 ? (
               <Button
@@ -421,9 +413,6 @@ export default function ProjectTable({
         <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">
           Quick start
         </h2>
-        <p className="mt-1 text-sm text-[var(--muted-ink)]">
-          Choose a template to get straight to the code.
-        </p>
 
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {TEMPLATE_CATALOG.map((template) => (
@@ -527,7 +516,7 @@ export default function ProjectTable({
             <AlertDialogTitle>Delete project?</AlertDialogTitle>
             <AlertDialogDescription className="break-words text-[var(--muted-ink)]">
               &ldquo;{selectedProject?.title}&rdquo; and its saved files will be
-              permanently removed from your workspace.
+              permanently removed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

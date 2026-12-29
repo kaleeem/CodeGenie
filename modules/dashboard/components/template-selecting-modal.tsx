@@ -16,7 +16,7 @@ import {
   TemplateMark,
   type TemplateId,
 } from "@/components/codegenie/brand";
-import { ArrowRight, Check, Loader2, Search, Zap } from "lucide-react";
+import { ArrowRight, Check, Loader2, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type TemplateSelectionModalProps = {
@@ -116,7 +116,7 @@ const TemplateSelectionModal = ({
                 New project
               </DialogTitle>
               <DialogDescription className="text-sm text-[var(--muted-ink)]">
-                Step 1 of 2 · Choose a starter template
+                Choose a starter template
               </DialogDescription>
             </DialogHeader>
 
@@ -213,7 +213,7 @@ const TemplateSelectionModal = ({
                 New project
               </DialogTitle>
               <DialogDescription className="text-sm text-[var(--muted-ink)]">
-                Step 2 of 2 · Name your {activeMeta?.name || "project"}
+                Name your {activeMeta?.name || "project"}
               </DialogDescription>
             </DialogHeader>
 
@@ -235,7 +235,7 @@ const TemplateSelectionModal = ({
               </div>
 
               {activeMeta && (
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--base)]/60 p-4 space-y-2.5">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--base)]/60 p-4">
                   <div className="flex items-center gap-3">
                     <TemplateMark template={activeMeta.id} />
                     <div>
@@ -246,17 +246,6 @@ const TemplateSelectionModal = ({
                         {activeMeta.description}
                       </p>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {activeMeta.features.map((feature) => (
-                      <span
-                        key={feature}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-xs text-[var(--muted-ink)]"
-                      >
-                        <Zap className="h-3 w-3 text-[var(--brand)]" />
-                        {feature}
-                      </span>
-                    ))}
                   </div>
                 </div>
               )}

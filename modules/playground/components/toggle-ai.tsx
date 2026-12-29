@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
 import {
   Bot,
   MessageSquare,
@@ -80,22 +79,9 @@ const ToggleAI: React.FC<ToggleAIProps> = ({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuLabel className="flex items-center justify-between py-2">
-            <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[var(--muted-ink)]" />
-              <span className="text-sm font-semibold">AI Assistant</span>
-            </div>
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-xs",
-                isEnabled
-                  ? "border-[var(--status-ready)]/50 text-[var(--status-ready)]"
-                  : "text-[var(--muted-ink)]"
-              )}
-            >
-              {isEnabled ? "Active" : "Paused"}
-            </Badge>
+          <DropdownMenuLabel className="flex items-center gap-2 py-2">
+            <Bot className="h-4 w-4 text-[var(--muted-ink)]" />
+            <span className="text-sm font-semibold">AI Assistant</span>
           </DropdownMenuLabel>
 
           {suggestionLoading && activeFeature && (
