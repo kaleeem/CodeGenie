@@ -26,26 +26,27 @@ import {
 } from "lucide-react";
 import React from "react";
 import { cn } from "@/lib/utils";
-import { AIChatSidePanel } from "@/modules/ai-chat/components/ai-chat-sidebarpanel";
-
-
+import {
+  AIChatSidePanel,
+  type ActiveChatFileContext,
+} from "@/modules/ai-chat/components/ai-chat-sidebarpanel";
 
 interface ToggleAIProps {
   isEnabled: boolean;
   onToggle: (value: boolean) => void;
-  
   suggestionLoading: boolean;
   loadingProgress?: number;
   activeFeature?: string;
+  activeFile?: ActiveChatFileContext | null;
 }
 
 const ToggleAI: React.FC<ToggleAIProps> = ({
   isEnabled,
   onToggle,
-
   suggestionLoading,
   loadingProgress = 0,
   activeFeature,
+  activeFile,
 }) => {
   const [isChatOpen, setIsChatOpen] = useState(false);
 
@@ -167,11 +168,11 @@ const ToggleAI: React.FC<ToggleAIProps> = ({
         </DropdownMenuContent>
       </DropdownMenu>
 
-<AIChatSidePanel
-isOpen={isChatOpen}
-onClose={() => setIsChatOpen(false)}
-
-/>
+      <AIChatSidePanel
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+        activeFile={activeFile}
+      />
     </>
   );
 };

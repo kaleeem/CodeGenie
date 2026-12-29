@@ -13,6 +13,8 @@ interface PlaygroundEditorProps {
   suggestion: string | null
   suggestionLoading: boolean
   suggestionPosition: { line: number; column: number } | null
+  suggestionError?: string | null
+  onDismissSuggestionError?: () => void
   onAcceptSuggestion: (editor: any, monaco: any) => void
   onRejectSuggestion: (editor: any) => void
   onTriggerSuggestion: (type: string, editor: any) => void
@@ -25,6 +27,8 @@ export const PlaygroundEditor = ({
   suggestion,
   suggestionLoading,
   suggestionPosition,
+  suggestionError,
+  onDismissSuggestionError,
   onAcceptSuggestion,
   onRejectSuggestion,
   onTriggerSuggestion,
@@ -39,8 +43,14 @@ export const PlaygroundEditor = ({
   } | null>(null)
   const isAcceptingSuggestionRef = useRef(false)
   const suggestionAcceptedRef = useRef(false)
-  const suggestionTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const tabCommandRef = useRef<any>(null)
+
+  const onTriggerSuggestionRef = useRef(onTriggerSuggestion)
+  onTriggerSuggestionRef.current = onTriggerSuggestion
+  const onAcceptSuggestionRef = useRef(onAcceptSuggestion)
+  onAcceptSuggestionRef.current = onAcceptSuggestion
+  const onRejectSuggestionRef = useRef(onRejectSuggestion)
+  onRejectSuggestionRef.current = onRejectSuggestion
 
   // Generate unique ID for each suggestion
   const generateSuggestionId = () => `suggestion-${Date.now()}-${Math.random()}`
@@ -116,7 +126,6 @@ export const PlaygroundEditor = ({
                 documentation: "Press Tab to accept",
                 sortText: "0000", // High priority
                 filterText: "",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
               },
             ],
           }
@@ -222,7 +231,7 @@ export const PlaygroundEditor = ({
       clearCurrentSuggestion(true)
 
       // Call the parent's accept handler (clears hook state without re-inserting)
-      onAcceptSuggestion(editor, monaco)
+      onAcceptSuggestionRef.current(editor, monaco)
 
       return true
     } catch (error) {
@@ -238,7 +247,7 @@ export const PlaygroundEditor = ({
         console.log("Reset suggestionAcceptedRef flag")
       }, 1000) // Increased delay to 1 second
     }
-  }, [clearCurrentSuggestion, onAcceptSuggestion])
+  }, [clearCurrentSuggestion])
 
   // Check if there's an active inline suggestion at current position
   const hasActiveSuggestionAtPosition = useCallback(() => {
@@ -340,10 +349,9 @@ export const PlaygroundEditor = ({
 
     configureMonaco(monaco)
 
-    // Keyboard shortcuts
+    // Keyboard shortcuts: trigger AI code completion strictly on Ctrl+Space
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
-      console.log("Ctrl+Space pressed, triggering suggestion")
-      onTriggerSuggestion("completion", editor)
+      onTriggerSuggestionRef.current("completion", editor)
     })
 
     // CRITICAL: Override Tab key with high priority and prevent default Monaco behavior
@@ -397,90 +405,47 @@ export const PlaygroundEditor = ({
     editor.addCommand(monaco.KeyCode.Escape, () => {
       console.log("Escape pressed")
       if (currentSuggestionRef.current) {
-        onRejectSuggestion(editor)
+        onRejectSuggestionRef.current(editor)
         clearCurrentSuggestion()
       }
     })
 
-    // Listen for cursor position changes to hide suggestions when moving away
+    // Clear active suggestion if cursor moves away (never auto-trigger on cursor move)
     editor.onDidChangeCursorPosition((e: any) => {
       if (isAcceptingSuggestionRef.current) return
 
       const newPosition = e.position
 
-      // Clear existing suggestion if cursor moved away
       if (currentSuggestionRef.current && !suggestionAcceptedRef.current) {
         const suggestionPos = currentSuggestionRef.current.position
 
-        // If cursor moved away from suggestion position, clear it
         if (
           newPosition.lineNumber !== suggestionPos.line ||
           newPosition.column < suggestionPos.column ||
           newPosition.column > suggestionPos.column + 10
         ) {
-          console.log("Cursor moved away from suggestion, clearing")
           clearCurrentSuggestion()
-          onRejectSuggestion(editor)
+          onRejectSuggestionRef.current(editor)
         }
-      }
-
-      // Trigger new suggestion if appropriate (simplified)
-      if (!currentSuggestionRef.current && !suggestionLoading) {
-        // Clear any existing timeout
-        if (suggestionTimeoutRef.current) {
-          clearTimeout(suggestionTimeoutRef.current)
-        }
-
-        // Trigger suggestion with a delay
-        suggestionTimeoutRef.current = setTimeout(() => {
-          onTriggerSuggestion("completion", editor)
-        }, 300)
       }
     })
 
-    // Listen for content changes to detect manual typing over suggestions
+    // Clear active suggestion on manual typing (never auto-trigger on typing)
     editor.onDidChangeModelContent((e: any) => {
       if (isAcceptingSuggestionRef.current) return
 
-      // If user types while there's a suggestion, clear it (unless it's our insertion)
       if (currentSuggestionRef.current && e.changes.length > 0 && !suggestionAcceptedRef.current) {
         const change = e.changes[0]
 
-        // Check if this is our own suggestion insertion
         if (
           change.text === currentSuggestionRef.current.text ||
           change.text === currentSuggestionRef.current.text.replace(/\r/g, "")
         ) {
-          console.log("Our suggestion was inserted, not clearing")
           return
         }
 
-        // User typed something else, clear the suggestion
-        console.log("User typed while suggestion active, clearing")
         clearCurrentSuggestion()
-      }
-
-      // Trigger context-aware suggestions on certain typing patterns
-      if (e.changes.length > 0 && !suggestionAcceptedRef.current) {
-        const change = e.changes[0]
-
-        // Trigger suggestions after specific characters
-        if (
-          change.text === "\n" || // New line
-          change.text === "{" || // Opening brace
-          change.text === "." || // Dot notation
-          change.text === "=" || // Assignment
-          change.text === "(" || // Function call
-          change.text === "," || // Parameter separator
-          change.text === ":" || // Object property
-          change.text === ";" // Statement end
-        ) {
-          setTimeout(() => {
-            if (editorRef.current && !currentSuggestionRef.current && !suggestionLoading) {
-              onTriggerSuggestion("completion", editor)
-            }
-          }, 100) // Small delay to let the change settle
-        }
+        onRejectSuggestionRef.current(editor)
       }
     })
 
@@ -507,9 +472,6 @@ export const PlaygroundEditor = ({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (suggestionTimeoutRef.current) {
-        clearTimeout(suggestionTimeoutRef.current)
-      }
       if (inlineCompletionProviderRef.current) {
         inlineCompletionProviderRef.current.dispose()
         inlineCompletionProviderRef.current = null
@@ -523,6 +485,23 @@ export const PlaygroundEditor = ({
 
   return (
     <div className="h-full relative">
+      {/* Error indicator */}
+      {suggestionError && !suggestionLoading && (
+        <div className="absolute top-2 right-2 z-20 max-w-md bg-red-950/95 border border-red-700/70 px-3 py-1.5 rounded text-xs text-red-200 flex items-center gap-2 shadow-lg">
+          <span className="truncate">{suggestionError}</span>
+          {onDismissSuggestionError && (
+            <button
+              type="button"
+              onClick={onDismissSuggestionError}
+              className="text-red-300 hover:text-white font-semibold ml-1"
+              aria-label="Dismiss AI error"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Loading indicator */}
       {suggestionLoading && (
         <div className="absolute top-2 right-2 z-10 bg-red-100 dark:bg-red-900 px-2 py-1 rounded text-xs text-red-700 dark:text-red-300 flex items-center gap-1">
@@ -532,7 +511,7 @@ export const PlaygroundEditor = ({
       )}
 
       {/* Active suggestion indicator */}
-      {currentSuggestionRef.current && !suggestionLoading && (
+      {currentSuggestionRef.current && !suggestionLoading && !suggestionError && (
         <div className="absolute top-2 right-2 z-10 bg-green-100 dark:bg-green-900 px-2 py-1 rounded text-xs text-green-700 dark:text-green-300 flex items-center gap-1">
           <div className="w-2 h-2 bg-green-500 rounded-full"></div>
           Press Tab to accept

@@ -1,6 +1,6 @@
 # 🪔🧞‍♂️ CodeGenie
 
-**Vibecode Editor** is a blazing-fast, AI-integrated web IDE built entirely in the browser using **Next.js App Router**, **WebContainers**, **Monaco Editor**, and **local LLMs via Ollama**. It offers real-time code execution, an AI-powered chat assistant, and support for multiple tech stacks — all wrapped in a stunning developer-first UI.
+**CodeGenie (VibeCode Editor)** is an AI-integrated web IDE built in the browser using **Next.js App Router**, **WebContainers**, **Monaco Editor**, and **Google Gemini** (with optional local **Ollama** support for development). It offers real-time code execution, an AI-powered chat assistant, and support for multiple tech stacks.
 
 ---
 
@@ -12,10 +12,10 @@
 - 🧱 **Project Templates** – Choose from React, Next.js, Express, Hono, Vue, or Angular.
 - 🗂️ **Custom File Explorer** – Create, rename, delete, and manage files/folders easily.
 - 🖊️ **Enhanced Monaco Editor** – Syntax highlighting, formatting, keybindings, and AI autocomplete.
-- 💡 **AI Suggestions with Ollama** – Local models give you code completion on `Ctrl + Space` or double `Enter`. Accept with `Tab`.
+- 💡 **AI Suggestions (Gemini / Local Ollama)** – Trigger inline code completion on `Ctrl + Space`. Accept with `Tab` or dismiss with `Esc`.
 - ⚙️ **WebContainers Integration** – Instantly run frontend/backend apps right in the browser.
 - 💻 **Terminal with xterm.js** – Fully interactive embedded terminal experience.
-- 🤖 **AI Chat Assistant** – Share files with the AI and get help, refactors, or explanations.
+- 🤖 **AI Chat Assistant** – Automatically sends the currently open file as context for explanations, reviews, fixes, or optimizations.
 
 ---
 
@@ -28,7 +28,7 @@
 | Language      | TypeScript                                   |
 | Auth          | NextAuth (Google + GitHub OAuth)             |
 | Editor        | Monaco Editor                                |
-| AI Suggestion | Ollama (LLMs running locally via Docker)     |
+| AI Inference  | Google Gemini (`@google/genai`, free tier) or local Ollama |
 | Runtime       | WebContainers                                |
 | Terminal      | xterm.js                                     |
 | Database      | MongoDB (via DATABASE_URL)                   |
@@ -52,37 +52,39 @@ npm install
 
 ### 3. Set Up Environment Variables
 
-Create a `.env.local` file using the template:
+Create a `.env` file using the template:
 
 ```bash
-cp .env.example .env.local
+cp .env.example .env
 ```
 
 Then, fill in your credentials:
 
 ```env
-AUTH_SECRET=your_auth_secret
-AUTH_GOOGLE_ID=your_google_client_id
-AUTH_GOOGLE_SECRET=your_google_secret
-AUTH_GITHUB_ID=your_github_client_id
-AUTH_GITHUB_SECRET=your_github_secret
-DATABASE_URL=your_mongodb_connection_string
-NEXTAUTH_URL=http://localhost:3000
+DATABASE_URL="mongodb+srv://<user>:<password>@<cluster>/codegenie"
+AUTH_SECRET="your_auth_secret"
+AUTH_URL="http://localhost:3000"
+AUTH_GITHUB_ID="your_github_client_id"
+AUTH_GITHUB_SECRET="your_github_secret"
+AUTH_GOOGLE_ID="your_google_client_id"
+AUTH_GOOGLE_SECRET="your_google_secret"
+AI_PROVIDER="gemini"
+GEMINI_API_KEY="your_gemini_api_key"
+GEMINI_MODEL="gemini-3.5-flash-lite"
+# Optional local development fallback (when AI_PROVIDER="ollama"):
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="codellama:latest"
 ```
 
-### 4. Start Local Ollama Model
+### 4. Configure AI Provider
 
-Make sure [Ollama](https://ollama.com/) and Docker are installed, then run:
+* **Default (`AI_PROVIDER="gemini"`)**: Create a free-tier API key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` and `GEMINI_MODEL` (for example `gemini-3.5-flash-lite`) in `.env`.
+* **Local Development (`AI_PROVIDER="ollama"`)**: Set `AI_PROVIDER="ollama"` in `.env` and run a local Ollama server at `OLLAMA_BASE_URL` (default `http://localhost:11434`) with your chosen `OLLAMA_MODEL`.
 
-```bash
-ollama run codellama
-```
-
-Or use your preferred model that supports code generation.
-
-### 5. Run the Development Server
+### 5. Push Database Schema & Run the Development Server
 
 ```bash
+npx prisma db push
 npm run dev
 ```
 
@@ -93,9 +95,10 @@ Visit `http://localhost:3000` in your browser.
 
 ## 🎯 Keyboard Shortcuts
 
-* `Ctrl + Space` or `Double Enter`: Trigger AI suggestions
+* `Ctrl + Space`: Trigger AI code completion
 * `Tab`: Accept AI suggestion
-* `/`: Open Command Palette (if implemented)
+* `Esc`: Dismiss AI suggestion
+* `Ctrl + S`: Save active file
 
 ---
 
@@ -106,7 +109,8 @@ Visit `http://localhost:3000` in your browser.
 ## 🙏 Acknowledgements
 
 * [Monaco Editor](https://microsoft.github.io/monaco-editor/)
-* [Ollama](https://ollama.com/) – for offline LLMs
+* [Google Gemini API](https://ai.google.dev/gemini-api/docs) – for free-tier AI chat and code completion
+* [Ollama](https://ollama.com/) – optional local LLM provider for development
 * [WebContainers](https://webcontainers.io/)
 * [xterm.js](https://xtermjs.org/)
 * [NextAuth.js](https://next-auth.js.org/)

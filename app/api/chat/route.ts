@@ -1,61 +1,53 @@
 import { auth } from "@/auth";
+import {
+  AIProviderError,
+  checkUserRateLimit,
+  getAIProvider,
+  type AIChatMessage,
+} from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
-interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
+const MAX_MESSAGE_CHARS = 8_000;
+const MAX_HISTORY_ITEMS = 10;
+const MAX_HISTORY_ITEM_CHARS = 8_000;
+const MAX_FILE_CONTEXT_CHARS = 20_000;
+const MAX_FILE_NAME_CHARS = 260;
+
+interface FileContextInput {
+  fileName?: string;
+  content?: string;
 }
 
 interface ChatRequest {
   message: string;
-  history: ChatMessage[];
+  history?: AIChatMessage[];
+  fileContext?: FileContextInput;
 }
 
-async function generateAIResponse(messages: ChatMessage[]): Promise<string> {
-  const systemPrompt = `You are a helpful AI coding assistant. You help developers with:
+function buildSystemPrompt(fileContext?: {
+  fileName: string;
+  content: string;
+}): string {
+  const basePrompt = `You are a helpful AI coding assistant in CodeGenie. You help developers with:
 - Code explanations and debugging
-- Best practices and architecture advice  
+- Best practices and architecture advice
 - Writing clean, efficient code
 - Troubleshooting errors
 - Code reviews and optimizations
 
 Always provide clear, practical answers. Use proper code formatting when showing examples.`;
 
-  const fullMessages = [{ role: "system", content: systemPrompt }, ...messages];
-
-  const prompt = fullMessages
-    .map((msg) => `${msg.role}: ${msg.content}`)
-    .join("\n\n");
-
-  try {
-    const response = await fetch("http://localhost:11434/api/generate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "codellama:latest",
-        prompt: prompt,
-        stream: false,
-        options: {
-          temperature: 0.7, // Controls randomness (0-1)
-          num_predict: 1000, // Maximum response length
-          top_p: 0.9, // controls diversity
-        },
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!data.response) {
-      throw new Error("No response from AI model");
-    }
-
-    return data.response.trim();
-  } catch (error) {
-    console.error("AI generation error:", error);
-    throw new Error("Failed to generate AI response");
+  if (!fileContext) {
+    return basePrompt;
   }
+
+  return `${basePrompt}
+
+The developer currently has the following file open in the editor (${fileContext.fileName}):
+\`\`\`
+${fileContext.content}
+\`\`\`
+Use this file as primary context when answering their request.`;
 }
 
 export async function POST(req: NextRequest) {
@@ -65,57 +57,109 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body: ChatRequest = await req.json();
-    const { message, history = [] } = body;
-
-    // Validate input
-    if (!message || typeof message !== "string") {
+    const rateLimit = checkUserRateLimit(session.user.id);
+    if (!rateLimit.allowed) {
       return NextResponse.json(
-        { error: "Message is required and must be a string" },
+        {
+          error: `Rate limit reached. Please wait ${rateLimit.retryAfterSeconds}s before sending another AI request.`,
+          code: "RATE_LIMIT_EXCEEDED",
+          retryAfter: rateLimit.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
+
+    const provider = getAIProvider();
+
+    const body = (await req.json()) as ChatRequest;
+    const { message, history = [], fileContext } = body;
+
+    if (!message || typeof message !== "string" || !message.trim()) {
+      return NextResponse.json(
+        { error: "Message is required and must be a non-empty string." },
         { status: 400 }
       );
     }
 
-    // Validate history format
-    const validHistory = Array.isArray(history)
-      ? history.filter(
-          (msg) =>
-            msg &&
-            typeof msg === "object" &&
-            typeof msg.role === "string" &&
-            typeof msg.content === "string" &&
-            ["user", "assistant"].includes(msg.role)
-        )
+    if (message.length > MAX_MESSAGE_CHARS) {
+      return NextResponse.json(
+        {
+          error: `Message is too long (maximum ${MAX_MESSAGE_CHARS} characters).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const validHistory: AIChatMessage[] = Array.isArray(history)
+      ? history
+          .filter(
+            (msg): msg is AIChatMessage =>
+              Boolean(msg) &&
+              typeof msg === "object" &&
+              (msg.role === "user" || msg.role === "assistant") &&
+              typeof msg.content === "string" &&
+              msg.content.trim().length > 0
+          )
+          .slice(-MAX_HISTORY_ITEMS)
+          .map((msg) => ({
+            role: msg.role,
+            content: msg.content.slice(0, MAX_HISTORY_ITEM_CHARS),
+          }))
       : [];
 
-    const recentHistory = validHistory.slice(-10);
+    let normalizedFileContext: { fileName: string; content: string } | undefined;
+    if (fileContext && typeof fileContext === "object") {
+      if (typeof fileContext.content === "string") {
+        if (fileContext.content.length > MAX_FILE_CONTEXT_CHARS * 5) {
+          return NextResponse.json(
+            { error: "Attached file is too large to send as chat context." },
+            { status: 400 }
+          );
+        }
+        const safeName =
+          typeof fileContext.fileName === "string" && fileContext.fileName.trim()
+            ? fileContext.fileName.trim().slice(0, MAX_FILE_NAME_CHARS)
+            : "untitled";
+        const wasTruncated = fileContext.content.length > MAX_FILE_CONTEXT_CHARS;
+        const truncatedContent = wasTruncated
+          ? `${fileContext.content.slice(0, MAX_FILE_CONTEXT_CHARS)}\n/* ...truncated... */`
+          : fileContext.content;
 
-    const messages: ChatMessage[] = [
-      ...recentHistory,
-      { role: "user", content: message },
-    ];
+        normalizedFileContext = {
+          fileName: safeName,
+          content: truncatedContent,
+        };
+      }
+    }
 
-    //   Generate ai response
-
-    const aiResponse = await generateAIResponse(messages);
-
-
+    const result = await provider.generateChat({
+      systemPrompt: buildSystemPrompt(normalizedFileContext),
+      history: validHistory,
+      message: message.trim(),
+    });
 
     return NextResponse.json({
-      response: aiResponse,
+      response: result.text,
+      model: result.model,
+      tokens: result.tokens,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
+    if (error instanceof AIProviderError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
+
     console.error("Chat API Error:", error);
-
-    const errorMessage =
-      error instanceof Error ? error.message : "Unknown error";
-
     return NextResponse.json(
       {
-        error: "Failed to generate AI response",
-        details: errorMessage,
-        timestamp: new Date().toISOString(),
+        error: "Failed to generate AI response.",
+        code: "INTERNAL_ERROR",
       },
       { status: 500 }
     );

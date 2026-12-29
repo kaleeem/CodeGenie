@@ -395,6 +395,11 @@ const MainPlaygroundPage = () => {
                 isEnabled={aiSuggestions.isEnabled}
                 onToggle={aiSuggestions.toggleEnabled}
                 suggestionLoading={aiSuggestions.isLoading}
+                activeFile={
+                  activeFile
+                    ? { fileName: activeFile.id, content: activeFile.content }
+                    : null
+                }
                />
 
                 <DropdownMenu>
@@ -485,13 +490,15 @@ const MainPlaygroundPage = () => {
                         suggestion={aiSuggestions.suggestion}
                         suggestionLoading={aiSuggestions.isLoading}
                         suggestionPosition={aiSuggestions.position}
+                        suggestionError={aiSuggestions.error}
+                        onDismissSuggestionError={aiSuggestions.clearError}
                         onAcceptSuggestion={(editor , monaco)=>aiSuggestions.acceptSuggestion(editor , monaco)}
 
                           onRejectSuggestion={(editor) =>
                           aiSuggestions.rejectSuggestion(editor)
                         }
                         onTriggerSuggestion={(type, editor) =>
-                          aiSuggestions.fetchSuggestion(type, editor)
+                          aiSuggestions.fetchSuggestion(type, editor, activeFile?.id)
                         }
                       />
                     </ResizablePanel>

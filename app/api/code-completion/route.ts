@@ -1,6 +1,14 @@
 import { auth } from "@/auth";
+import {
+  AIProviderError,
+  checkUserRateLimit,
+  getAIProvider,
+} from "@/lib/ai";
 import { type NextRequest, NextResponse } from "next/server";
 
+const MAX_FILE_CONTENT_CHARS = 50_000;
+const MAX_SUGGESTION_TYPE_CHARS = 64;
+const MAX_FILE_NAME_CHARS = 260;
 
 interface CodeSuggestionRequest {
   fileContent: string;
@@ -30,34 +38,80 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body: CodeSuggestionRequest = await request.json();
+    const rateLimit = checkUserRateLimit(session.user.id);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        {
+          error: `Rate limit reached. Please wait ${rateLimit.retryAfterSeconds}s before requesting another completion.`,
+          code: "RATE_LIMIT_EXCEEDED",
+          retryAfter: rateLimit.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
 
+    const provider = getAIProvider();
+
+    const body = (await request.json()) as CodeSuggestionRequest;
     const { fileContent, cursorLine, cursorColumn, suggestionType, fileName } =
       body;
 
-    // Validate input
-    if (!fileContent || cursorLine < 0 || cursorColumn < 0 || !suggestionType) {
+    if (
+      typeof fileContent !== "string" ||
+      !Number.isInteger(cursorLine) ||
+      !Number.isInteger(cursorColumn) ||
+      cursorLine < 0 ||
+      cursorColumn < 0 ||
+      typeof suggestionType !== "string" ||
+      !suggestionType.trim() ||
+      suggestionType.length > MAX_SUGGESTION_TYPE_CHARS
+    ) {
       return NextResponse.json(
-        { error: "Invalid input parameters" },
+        { error: "Invalid code completion parameters." },
         { status: 400 }
       );
     }
+
+    if (fileContent.length > MAX_FILE_CONTENT_CHARS) {
+      return NextResponse.json(
+        {
+          error: `File exceeds maximum size (${MAX_FILE_CONTENT_CHARS} characters) for code completion.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const safeFileName =
+      typeof fileName === "string"
+        ? fileName.trim().slice(0, MAX_FILE_NAME_CHARS)
+        : undefined;
 
     const context = analyzeCodeContext(
       fileContent,
       cursorLine,
       cursorColumn,
-      fileName
+      safeFileName
     );
 
-    const prompt = buildPrompt(context, suggestionType);
+    const prompt = buildPrompt(context, suggestionType.trim());
 
-    const suggestion = await generateSuggestion(prompt);
+    const result = await provider.generateCompletion({ prompt });
+
+    let suggestion = result.text;
+    if (suggestion.includes("```")) {
+      const codeMatch = suggestion.match(/```[\w]*\n?([\s\S]*?)```/);
+      suggestion = codeMatch ? codeMatch[1].trim() : suggestion;
+    }
 
     return NextResponse.json({
-      suggestion,
+      suggestion: suggestion.trim(),
       context,
       metadata: {
+        model: result.model,
+        provider: provider.name,
         language: context.language,
         framework: context.framework,
         position: context.cursorPosition,
@@ -65,9 +119,16 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof AIProviderError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
+
     console.error("Context analysis error:", error);
     return NextResponse.json(
-      { error: "Internal server error", message: error instanceof Error ? error.message : "Unknown error" },
+      { error: "Failed to generate code suggestion.", code: "INTERNAL_ERROR" },
       { status: 500 }
     );
   }
@@ -82,7 +143,6 @@ function analyzeCodeContext(
   const lines = content.split("\n");
   const currentLine = lines[line] || "";
 
-  // Get surrounding context (10 lines before and after)
   const contextRadius = 10;
   const startLine = Math.max(0, line - contextRadius);
   const endLine = Math.min(lines.length, line + contextRadius);
@@ -90,11 +150,9 @@ function analyzeCodeContext(
   const beforeContext = lines.slice(startLine, line).join("\n");
   const afterContext = lines.slice(line + 1, endLine).join("\n");
 
-  // Detect language and framework
   const language = detectLanguage(content, fileName);
   const framework = detectFramework(content);
 
-  // Analyze code patterns
   const isInFunction = detectInFunction(lines, line);
   const isInClass = detectInClass(lines, line);
   const isAfterComment = detectAfterComment(currentLine, column);
@@ -135,51 +193,14 @@ Analysis:
 - Incomplete Patterns: ${context.incompletePatterns.join(", ") || "None"}
 
 Instructions:
-1. Provide only the code that should be inserted at the cursor
-2. Maintain proper indentation and style
-3. Follow ${context.language} best practices
-4. Make the suggestion contextually appropriate
+1. Provide only the raw code that should be inserted at |CURSOR| (no markdown fences or explanations).
+2. Maintain proper indentation and style.
+3. Follow ${context.language} best practices.
+4. Make the suggestion contextually appropriate.
 
 Generate suggestion:`;
 }
 
-async function generateSuggestion(prompt: string): Promise<string> {
-  try {
-    const response = await fetch("http://localhost:11434/api/generate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "codellama:latest",
-        prompt,
-        stream: false,
-        options: {
-          temperature: 0.7,
-          num_predict: 300,
-        },
-      }),
-    });
-
-       if (!response.ok) {
-      throw new Error(`AI service error: ${response.statusText}`)
-    }
-
-      const data = await response.json()
-    let suggestion = data.response
-
-     // Clean up the suggestion
-    if (suggestion.includes("```")) {
-      const codeMatch = suggestion.match(/```[\w]*\n?([\s\S]*?)```/)
-      suggestion = codeMatch ? codeMatch[1].trim() : suggestion
-    }
-
-    return suggestion
-  } catch (error) {
-      console.error("AI generation error:", error)
-    return "// AI suggestion unavailable"
-  }
-}
-
-// Helper functions for code analysis
 function detectLanguage(content: string, fileName?: string): string {
   if (fileName) {
     const ext = fileName.split(".").pop()?.toLowerCase();
@@ -193,11 +214,13 @@ function detectLanguage(content: string, fileName?: string): string {
       go: "Go",
       rs: "Rust",
       php: "PHP",
+      vue: "Vue",
+      html: "HTML",
+      css: "CSS",
     };
     if (ext && extMap[ext]) return extMap[ext];
   }
 
-  // Content-based detection
   if (content.includes("interface ") || content.includes(": string"))
     return "TypeScript";
   if (content.includes("def ") || content.includes("import ")) return "Python";
