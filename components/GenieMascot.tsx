@@ -3,36 +3,56 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-export type GenieAction = 'spin' | 'magic' | 'peekaboo' | 'wave' | 'lampRub' | 'sleep';
+export type GenieAction = 'spin' | 'flip' | 'magic' | 'wave' | 'lampRub' | 'sleep';
 
 export interface GenieMascotProps {
-  /** Set true while the user hovers the hero CTA button so the genie looks & waves */
+  /** Set true while hovering the hero "Start a project" CTA button */
   ctaHovered?: boolean;
-  /** Increment `id` to imperatively trigger an action from outside (e.g., CTA click) */
+  /** Increment `id` to imperatively trigger an action (e.g., CTA click or AI tab click) */
   externalAction?: { action: GenieAction; id: number } | null;
-  /** Show the subtle interactive action pill bar beneath the mascot */
+  /** Show subtle 3D-anchored whisper hints beside the genie */
   showControls?: boolean;
-  /** Optional wrapper className */
-  className?: string;
 }
+
+interface ScrollKeyframe {
+  p: number;
+  nx: number;
+  ny: number;
+  z: number;
+  rotZ: number;
+  rotY: number;
+  scale: number;
+}
+
+const SCROLL_KEYFRAMES: ScrollKeyframe[] = [
+  { p: 0.0, nx: 0.24, ny: 0.07, z: 0.0, rotZ: 0.0, rotY: -0.18, scale: 0.9 },
+  { p: 0.22, nx: -0.35, ny: 0.08, z: 0.7, rotZ: 0.26, rotY: 0.42, scale: 0.72 },
+  { p: 0.45, nx: 0.0, ny: 0.22, z: 1.0, rotZ: Math.PI, rotY: 0.0, scale: 0.74 },
+  { p: 0.68, nx: 0.35, ny: 0.0, z: 0.6, rotZ: Math.PI * 2 - 0.2, rotY: -0.44, scale: 0.72 },
+  { p: 0.87, nx: -0.32, ny: -0.06, z: 0.8, rotZ: Math.PI * 2 + 0.16, rotY: 0.36, scale: 0.76 },
+  { p: 1.0, nx: 0.0, ny: -0.1, z: 0.5, rotZ: Math.PI * 2, rotY: 0.0, scale: 0.8 },
+];
 
 export default function GenieMascot({
   ctaHovered = false,
   externalAction = null,
   showControls = true,
-  className = '',
 }: GenieMascotProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
   const ctaHoveredRef = useRef(ctaHovered);
+  const showHintsRef = useRef(showControls);
   const triggerActionRef = useRef<((action: GenieAction) => void) | null>(null);
-  const [isSleeping, setIsSleeping] = useState(false);
+  const [bubbleText, setBubbleText] = useState<string | null>(null);
 
-  // Sync CTA hover prop into ref for the 60fps loop
   useEffect(() => {
     ctaHoveredRef.current = ctaHovered;
   }, [ctaHovered]);
 
-  // Trigger external actions when signaled by parent
+  useEffect(() => {
+    showHintsRef.current = showControls;
+  }, [showControls]);
+
   useEffect(() => {
     if (externalAction && triggerActionRef.current) {
       triggerActionRef.current(externalAction.action);
@@ -40,18 +60,13 @@ export default function GenieMascot({
   }, [externalAction]);
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+    const stage = stageRef.current;
+    if (!stage) return;
 
-    // -------------------------------------------------------------------------
-    // 1. SCENE, CAMERA & RENDERER
-    // -------------------------------------------------------------------------
+    // 1. Scene, Camera & Transparent WebGL Renderer
     const scene = new THREE.Scene();
-    const width = container.clientWidth || 460;
-    const height = container.clientHeight || 480;
-
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 7.2);
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0, 8.8);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -65,48 +80,47 @@ export default function GenieMascot({
     }
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
+    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
-    renderer.domElement.style.outline = 'none';
-    renderer.domElement.style.touchAction = 'manipulation';
 
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    stage.innerHTML = '';
+    stage.appendChild(renderer.domElement);
 
-    // -------------------------------------------------------------------------
-    // 2. STUDIO LIGHTING
-    // -------------------------------------------------------------------------
-    scene.add(new THREE.AmbientLight(0xd8ccf8, 0.55));
+    const getFrustumSize = () => {
+      const vFov = (camera.fov * Math.PI) / 180;
+      const height = 2 * Math.tan(vFov / 2) * camera.position.z;
+      const width = height * camera.aspect;
+      return { width, height };
+    };
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    keyLight.position.set(-2.5, 4.5, 5.0);
+    // 2. Studio Lighting
+    scene.add(new THREE.AmbientLight(0xd8ccf8, 0.58));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+    keyLight.position.set(-2.5, 4.5, 5.5);
     scene.add(keyLight);
 
     const violetRimLight = new THREE.DirectionalLight(0x8b5cf6, 2.8);
-    violetRimLight.position.set(4.0, 3.0, -3.5);
+    violetRimLight.position.set(4.5, 3.0, -3.5);
     scene.add(violetRimLight);
 
-    const cyanFillLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
-    cyanFillLight.position.set(-4.5, 0.5, 1.5);
+    const cyanFillLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
+    cyanFillLight.position.set(-4.5, 0.5, 2.0);
     scene.add(cyanFillLight);
 
-    const lampPointLight = new THREE.PointLight(0xa855f7, 2.2, 7.5, 1.6);
-    lampPointLight.position.set(0, -1.25, 0.45);
-    scene.add(lampPointLight);
+    const geniePointLight = new THREE.PointLight(0xa855f7, 2.4, 8.0, 1.6);
+    scene.add(geniePointLight);
 
-    // -------------------------------------------------------------------------
-    // 3. SHARED MATERIALS & HELPERS
-    // -------------------------------------------------------------------------
+    // 3. Materials & Helpers
     const obsidianMetalMat = new THREE.MeshPhysicalMaterial({
       color: 0x1a1726,
       metalness: 0.72,
       roughness: 0.24,
       clearcoat: 0.45,
-      clearcoatRoughness: 0.2,
     });
 
     const bodyIndigoMat = new THREE.MeshPhysicalMaterial({
@@ -114,7 +128,6 @@ export default function GenieMascot({
       metalness: 0.35,
       roughness: 0.28,
       clearcoat: 0.65,
-      clearcoatRoughness: 0.18,
     });
 
     const turbanMat = new THREE.MeshPhysicalMaterial({
@@ -146,39 +159,66 @@ export default function GenieMascot({
       roughness: 0.1,
     });
 
-    function createFourPointStar(outerR = 0.2, innerR = 0.065, depth = 0.04) {
-      const shape = new THREE.Shape();
-      const points = 4;
-      for (let i = 0; i < points * 2; i++) {
-        const r = i % 2 === 0 ? outerR : innerR;
-        const angle = (i * Math.PI) / points + Math.PI / 2;
-        const x = Math.cos(angle) * r;
-        const y = Math.sin(angle) * r;
-        if (i === 0) shape.moveTo(x, y);
-        else shape.lineTo(x, y);
+    const createCodeGenieLogo3D = (material: THREE.Material) => {
+      const logoGroup = new THREE.Group();
+
+      const strokeR = 0.011;
+      const starTip = 0.068;
+      const curvePull = 0.022;
+
+      // 1. Hollow 4-point sparkle outline in the center (4 concave quadratic arcs)
+      const quadrants: Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3]> = [
+        [new THREE.Vector3(0, starTip, 0), new THREE.Vector3(curvePull, curvePull, 0), new THREE.Vector3(starTip, 0, 0)],
+        [new THREE.Vector3(starTip, 0, 0), new THREE.Vector3(curvePull, -curvePull, 0), new THREE.Vector3(0, -starTip, 0)],
+        [new THREE.Vector3(0, -starTip, 0), new THREE.Vector3(-curvePull, -curvePull, 0), new THREE.Vector3(-starTip, 0, 0)],
+        [new THREE.Vector3(-starTip, 0, 0), new THREE.Vector3(-curvePull, curvePull, 0), new THREE.Vector3(0, starTip, 0)],
+      ];
+
+      for (const [p0, p1, p2] of quadrants) {
+        const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+        const arcGeo = new THREE.TubeGeometry(curve, 14, strokeR, 10, false);
+        const arcMesh = new THREE.Mesh(arcGeo, material);
+        arcMesh.userData.interactive = 'genie';
+        logoGroup.add(arcMesh);
       }
-      shape.closePath();
 
-      const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: true,
-        bevelThickness: depth * 0.35,
-        bevelSize: depth * 0.28,
-        bevelSegments: 2,
-      });
-      extrudeGeo.center();
-      return extrudeGeo;
-    }
+      // 2. Four cardinal rays (top, bottom, left, right) extending from the 4 tips
+      const cardinalRayGeo = new THREE.CapsuleGeometry(strokeR, 0.078, 6, 12);
+      const cardinalDist = 0.112;
+      const cardinalConfigs: Array<[number, number, number]> = [
+        [0, cardinalDist, 0],
+        [0, -cardinalDist, 0],
+        [cardinalDist, 0, Math.PI / 2],
+        [-cardinalDist, 0, Math.PI / 2],
+      ];
 
-    const rootGroup = new THREE.Group();
-    scene.add(rootGroup);
+      for (const [x, y, rotZ] of cardinalConfigs) {
+        const ray = new THREE.Mesh(cardinalRayGeo, material);
+        ray.position.set(x, y, 0);
+        ray.rotation.z = rotZ;
+        ray.userData.interactive = 'genie';
+        logoGroup.add(ray);
+      }
 
-    // -------------------------------------------------------------------------
-    // 4. MAGIC LAMP
-    // -------------------------------------------------------------------------
+      // 3. Four shorter diagonal rays (45°, 135°, 225°, 315°), slightly detached from the center
+      const diagRayGeo = new THREE.CapsuleGeometry(strokeR * 0.95, 0.052, 6, 12);
+      const diagDist = 0.112;
+      const diagAngles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+
+      for (const angle of diagAngles) {
+        const ray = new THREE.Mesh(diagRayGeo, material);
+        ray.position.set(Math.cos(angle) * diagDist, Math.sin(angle) * diagDist, 0);
+        ray.rotation.z = angle - Math.PI / 2;
+        ray.userData.interactive = 'genie';
+        logoGroup.add(ray);
+      }
+
+      return logoGroup;
+    };
+
+    // 4. Magic Lamp
     const lampGroup = new THREE.Group();
-    lampGroup.position.set(0, -1.78, 0);
-    rootGroup.add(lampGroup);
+    scene.add(lampGroup);
 
     const lampProfile = [
       new THREE.Vector2(0.0, 0.0),
@@ -194,7 +234,7 @@ export default function GenieMascot({
       new THREE.Vector2(0.26, 0.88),
       new THREE.Vector2(0.0, 0.88),
     ];
-    const lampBodyGeo = new THREE.LatheGeometry(lampProfile, 48);
+    const lampBodyGeo = new THREE.LatheGeometry(lampProfile, 44);
     lampBodyGeo.scale(1.18, 0.92, 0.88);
     const lampBodyMesh = new THREE.Mesh(lampBodyGeo, obsidianMetalMat);
     lampBodyMesh.userData.interactive = 'lamp';
@@ -220,16 +260,15 @@ export default function GenieMascot({
       new THREE.Vector3(1.42, 0.76, 0),
       new THREE.Vector3(1.52, 0.96, 0),
     ]);
-    const spoutGeo = new THREE.TubeGeometry(spoutCurve, 28, 0.11, 16, false);
+    const spoutGeo = new THREE.TubeGeometry(spoutCurve, 24, 0.11, 14, false);
     const posAttr = spoutGeo.attributes.position as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
+    const vTmp = new THREE.Vector3();
     for (let i = 0; i < posAttr.count; i++) {
-      v.fromBufferAttribute(posAttr, i);
-      const frac = THREE.MathUtils.clamp((v.x - 0.78) / 0.76, 0, 1);
+      vTmp.fromBufferAttribute(posAttr, i);
+      const frac = THREE.MathUtils.clamp((vTmp.x - 0.78) / 0.76, 0, 1);
       const center = spoutCurve.getPoint(frac);
-      const scale = THREE.MathUtils.lerp(1.15, 0.42, frac);
-      v.sub(center).multiplyScalar(scale).add(center);
-      posAttr.setXYZ(i, v.x, v.y, v.z);
+      vTmp.sub(center).multiplyScalar(THREE.MathUtils.lerp(1.15, 0.42, frac)).add(center);
+      posAttr.setXYZ(i, vTmp.x, vTmp.y, vTmp.z);
     }
     spoutGeo.computeVertexNormals();
     const spoutMesh = new THREE.Mesh(spoutGeo, obsidianMetalMat);
@@ -241,102 +280,44 @@ export default function GenieMascot({
       glowVioletMat.clone()
     );
     spoutTipRim.position.set(1.52, 0.96, 0);
-    spoutTipRim.rotation.z = -0.5;
-    spoutTipRim.rotation.x = Math.PI / 2;
+    spoutTipRim.rotation.set(Math.PI / 2, 0, -0.5);
     lampGroup.add(spoutTipRim);
 
-    const handleMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.045, 16, 40),
-      obsidianMetalMat
-    );
+    const handleMesh = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 14, 36), obsidianMetalMat);
     handleMesh.position.set(-0.98, 0.58, 0);
     handleMesh.userData.interactive = 'lamp';
     lampGroup.add(handleMesh);
 
     const lidDome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.32, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
       obsidianMetalMat
     );
     lidDome.scale.set(1.12, 0.55, 0.88);
     lidDome.position.y = 0.8;
     lampGroup.add(lidDome);
 
-    const finial = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.085, 1),
-      glowVioletMat.clone()
-    );
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 1), glowVioletMat.clone());
     finial.position.y = 1.02;
     lampGroup.add(finial);
 
-    const lampStarMesh = new THREE.Mesh(
-      createFourPointStar(0.15, 0.045, 0.025),
-      glowVioletMat.clone()
-    );
-    lampStarMesh.position.set(0, 0.49, 0.72);
-    lampGroup.add(lampStarMesh);
+    // 5. 3D CodeGenie Mascot
+    const genieAnchor = new THREE.Group();
+    scene.add(genieAnchor);
 
-    // -------------------------------------------------------------------------
-    // 5. UNDULATING PLASMA TAIL
-    // -------------------------------------------------------------------------
-    const tailGroup = new THREE.Group();
-    rootGroup.add(tailGroup);
-
-    const tailSegments = 16;
-    const tailRings: THREE.Mesh[] = [];
-    const tailMatBase = new THREE.MeshStandardMaterial({
-      color: 0x8b5cf6,
-      emissive: 0x7c3aed,
-      emissiveIntensity: 1.6,
-      transparent: true,
-      opacity: 0.48,
-      roughness: 0.2,
-    });
-
-    for (let i = 0; i < tailSegments; i++) {
-      const frac = i / (tailSegments - 1);
-      const radius = THREE.MathUtils.lerp(0.08, 0.38, Math.pow(frac, 0.85));
-      const ringGeo = new THREE.SphereGeometry(radius, 20, 14);
-      ringGeo.scale(1, 0.65, 1);
-      const mat = tailMatBase.clone();
-      mat.opacity = THREE.MathUtils.lerp(0.22, 0.68, frac);
-      const ring = new THREE.Mesh(ringGeo, mat);
-      ring.userData.t = frac;
-      tailGroup.add(ring);
-      tailRings.push(ring);
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. 3D CODEGENIE MASCOT
-    // -------------------------------------------------------------------------
     const genieGroup = new THREE.Group();
-    genieGroup.position.set(0, 0.62, 0);
-    rootGroup.add(genieGroup);
-
-    const torsoGroup = new THREE.Group();
-    genieGroup.add(torsoGroup);
+    genieAnchor.add(genieGroup);
 
     const torsoGeo = new THREE.SphereGeometry(0.56, 36, 28);
     torsoGeo.scale(0.95, 1.05, 0.86);
     const torsoMesh = new THREE.Mesh(torsoGeo, bodyIndigoMat);
     torsoMesh.position.y = -0.45;
     torsoMesh.userData.interactive = 'genie';
-    torsoGroup.add(torsoMesh);
+    genieGroup.add(torsoMesh);
 
-    const neckRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36, 0.032, 14, 40),
-      glowVioletMat.clone()
-    );
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 14, 40), glowVioletMat.clone());
     neckRing.rotation.x = Math.PI / 2;
     neckRing.position.y = 0.08;
-    torsoGroup.add(neckRing);
-
-    const chestGem = new THREE.Mesh(
-      createFourPointStar(0.16, 0.055, 0.03),
-      glowVioletMat.clone()
-    );
-    chestGem.position.set(0, -0.38, 0.47);
-    chestGem.userData.interactive = 'genie';
-    torsoGroup.add(chestGem);
+    genieGroup.add(neckRing);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.56, 0);
@@ -349,13 +330,9 @@ export default function GenieMascot({
     headGroup.add(headShell);
 
     const visorGeo = new THREE.SphereGeometry(
-      0.58,
-      36,
-      28,
-      -Math.PI * 0.36,
-      Math.PI * 0.72,
-      Math.PI * 0.28,
-      Math.PI * 0.44
+      0.58, 36, 28,
+      -Math.PI * 0.36, Math.PI * 0.72,
+      Math.PI * 0.28, Math.PI * 0.44
     );
     visorGeo.scale(1.04, 0.94, 1.03);
     const visorMesh = new THREE.Mesh(visorGeo, visorMat);
@@ -364,15 +341,11 @@ export default function GenieMascot({
     visorMesh.userData.interactive = 'genie';
     headGroup.add(visorMesh);
 
-    const visorRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.46, 0.014, 12, 48),
-      glowVioletMat.clone()
-    );
+    const visorRim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.014, 12, 48), glowVioletMat.clone());
     visorRim.scale.set(1.12, 0.78, 1);
     visorRim.position.set(0, -0.02, 0.44);
     headGroup.add(visorRim);
 
-    // Expressive Eyes
     const eyesContainer = new THREE.Group();
     eyesContainer.position.set(0, -0.01, 0.59);
     headGroup.add(eyesContainer);
@@ -397,83 +370,65 @@ export default function GenieMascot({
     rightEyeHappy.visible = false;
     eyesContainer.add(rightEyeHappy);
 
-    // Turban Headpiece & Floating Star Gem
     const turbanGroup = new THREE.Group();
     turbanGroup.position.set(0, 0.36, 0);
     headGroup.add(turbanGroup);
 
-    const turbanBand1 = new THREE.Mesh(
-      new THREE.TorusGeometry(0.48, 0.13, 18, 42),
-      turbanMat
-    );
+    const turbanBand1 = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.13, 18, 42), turbanMat);
     turbanBand1.rotation.x = Math.PI / 2 - 0.12;
     turbanBand1.scale.set(1.06, 1.0, 0.92);
     turbanGroup.add(turbanBand1);
 
-    const turbanBand2 = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36, 0.11, 16, 36),
-      turbanMat
-    );
+    const turbanBand2 = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.11, 16, 36), turbanMat);
     turbanBand2.rotation.x = Math.PI / 2 + 0.1;
     turbanBand2.position.y = 0.13;
     turbanGroup.add(turbanBand2);
 
-    const turbanGlowTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.51, 0.015, 10, 48),
-      glowVioletMat.clone()
-    );
+    const turbanGlowTrim = new THREE.Mesh(new THREE.TorusGeometry(0.51, 0.015, 10, 48), glowVioletMat.clone());
     turbanGlowTrim.rotation.x = Math.PI / 2 - 0.12;
     turbanGlowTrim.position.y = -0.03;
     turbanGroup.add(turbanGlowTrim);
 
-    const turbanGem = new THREE.Mesh(
-      createFourPointStar(0.14, 0.045, 0.035),
-      glowVioletMat.clone()
-    );
-    turbanGem.position.set(0, 0.14, 0.56);
-    turbanGroup.add(turbanGem);
+    const logoGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xc4b5fd,
+      emissiveIntensity: 2.0,
+      roughness: 0.15,
+    });
 
-    // Floating Hands
-    function createFloatingHand(side: number) {
+    const turbanLogo = createCodeGenieLogo3D(logoGlowMat);
+    turbanLogo.position.set(0, 0.14, 0.57);
+    turbanGroup.add(turbanLogo);
+
+    const createFloatingHand = (side: number) => {
       const handGroup = new THREE.Group();
-      const palm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.15, 24, 20),
-        bodyIndigoMat
-      );
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 22, 18), bodyIndigoMat);
       palm.scale.set(0.95, 1.12, 0.82);
       palm.userData.interactive = 'genie';
       handGroup.add(palm);
 
-      const cuff = new THREE.Mesh(
-        new THREE.TorusGeometry(0.13, 0.022, 12, 28),
-        glowVioletMat.clone()
-      );
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.022, 12, 24), glowVioletMat.clone());
       cuff.rotation.x = Math.PI / 2;
       cuff.position.y = -0.12;
       handGroup.add(cuff);
 
       handGroup.position.set(side * 0.92, -0.32, 0.15);
       return handGroup;
-    }
+    };
 
     const leftHand = createFloatingHand(-1);
     const rightHand = createFloatingHand(1);
     genieGroup.add(leftHand);
     genieGroup.add(rightHand);
 
-    // -------------------------------------------------------------------------
-    // 7. MAGIC RUNE RINGS & PARTICLES
-    // -------------------------------------------------------------------------
+    // Magic Rune Rings
     const magicRingGroup = new THREE.Group();
-    magicRingGroup.position.set(0, 0.35, 0);
+    magicRingGroup.position.set(0, 0.05, 0);
     magicRingGroup.scale.setScalar(0.001);
     magicRingGroup.visible = false;
-    rootGroup.add(magicRingGroup);
+    genieAnchor.add(magicRingGroup);
 
-    const outerRuneRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.55, 0.018, 12, 64),
-      glowVioletMat.clone()
-    );
+    const outerRuneRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.018, 12, 64), glowVioletMat.clone());
     outerRuneRing.rotation.x = Math.PI / 2.4;
     magicRingGroup.add(outerRuneRing);
 
@@ -482,51 +437,87 @@ export default function GenieMascot({
       emissive: 0x38bdf8,
       emissiveIntensity: 2.2,
     });
-    const innerRuneRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.18, 0.014, 12, 6),
-      cyanRuneMat
-    );
+    const innerRuneRing = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.014, 12, 6), cyanRuneMat);
     innerRuneRing.rotation.x = Math.PI / 2.4;
     magicRingGroup.add(innerRuneRing);
 
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const shard = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.07, 0),
-        i % 2 === 0 ? glowVioletMat.clone() : cyanRuneMat
-      );
-      shard.position.set(
-        Math.cos(angle) * 1.4,
-        Math.sin(angle) * 0.35,
-        Math.sin(angle) * 1.4
-      );
-      magicRingGroup.add(shard);
+    // 6. Procedural Soft Smoke Texture & Volumetric Smoke Tail
+    const createSmokeTexture = () => {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      if (ctx) {
+        ctx.clearRect(0, 0, size, size);
+
+        const puffs = [
+          { x: 64, y: 64, r: 58, a: 0.42 },
+          { x: 48, y: 56, r: 42, a: 0.28 },
+          { x: 80, y: 60, r: 40, a: 0.25 },
+          { x: 62, y: 78, r: 38, a: 0.22 },
+        ];
+
+        for (const p of puffs) {
+          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+          grad.addColorStop(0.0, `rgba(221, 214, 254, ${p.a})`);
+          grad.addColorStop(0.38, `rgba(139, 92, 246, ${p.a * 0.72})`);
+          grad.addColorStop(0.72, `rgba(76, 29, 149, ${p.a * 0.28})`);
+          grad.addColorStop(1.0, 'rgba(30, 16, 60, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    const smokeTexture = createSmokeTexture();
+
+    const tailSegments = 30;
+    const tailHistory = Array.from({ length: tailSegments }, () => new THREE.Vector3());
+
+    interface SmokeTailNode {
+      sprite: THREE.Sprite;
+      baseScale: number;
+      baseOpacity: number;
+      rotSpeed: number;
+      phase: number;
     }
 
-    // Ambient Rising Embers
-    const emberCount = 34;
-    const emberGeo = new THREE.BufferGeometry();
-    const emberPositions = new Float32Array(emberCount * 3);
-    const emberSpeeds: number[] = [];
+    const smokeTailNodes: SmokeTailNode[] = [];
 
-    for (let i = 0; i < emberCount; i++) {
-      emberPositions[i * 3] = (Math.random() - 0.5) * 1.6;
-      emberPositions[i * 3 + 1] = -1.4 + Math.random() * 2.6;
-      emberPositions[i * 3 + 2] = (Math.random() - 0.5) * 1.2;
-      emberSpeeds.push(0.006 + Math.random() * 0.012);
+    for (let i = 0; i < tailSegments; i++) {
+      const frac = i / (tailSegments - 1);
+      const baseOpacity = THREE.MathUtils.lerp(0.18, 0.78, Math.pow(frac, 0.7));
+      const mat = new THREE.SpriteMaterial({
+        map: smokeTexture,
+        color: i % 3 === 0 ? 0xc4b5fd : 0x8b5cf6,
+        transparent: true,
+        opacity: baseOpacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+
+      const sprite = new THREE.Sprite(mat);
+      sprite.material.rotation = Math.random() * Math.PI * 2;
+      scene.add(sprite);
+
+      smokeTailNodes.push({
+        sprite,
+        baseScale: THREE.MathUtils.lerp(0.28, 1.15, Math.pow(frac, 0.8)),
+        baseOpacity,
+        rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.4 + Math.random() * 0.55),
+        phase: Math.random() * Math.PI * 2,
+      });
     }
-    emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-    const emberMat = new THREE.PointsMaterial({
-      color: 0xc4b5fd,
-      size: 0.065,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    rootGroup.add(new THREE.Points(emberGeo, emberMat));
 
-    // Dynamic Sparkle Burst Pool
+    // 7. Sparkle, Stardust & Emergence Smoke Puff Pools
     interface BurstParticle {
       mesh: THREE.Mesh;
       vel: THREE.Vector3;
@@ -536,12 +527,7 @@ export default function GenieMascot({
     const burstParticles: BurstParticle[] = [];
     const burstGeo = new THREE.OctahedronGeometry(0.045, 0);
 
-    function spawnBurst(
-      origin: THREE.Vector3,
-      count = 22,
-      colorHex = 0xc4b5fd,
-      speedMult = 1.0
-    ) {
+    const spawnBurst = (origin: THREE.Vector3, count = 18, colorHex = 0xc4b5fd, speedMult = 1.0) => {
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({
           color: i % 3 === 0 ? 0x38bdf8 : colorHex,
@@ -552,166 +538,437 @@ export default function GenieMascot({
         mesh.position.copy(origin);
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
-        const speed = (0.045 + Math.random() * 0.075) * speedMult;
-        const vel = new THREE.Vector3(
-          Math.sin(phi) * Math.cos(theta) * speed,
-          Math.abs(Math.cos(phi)) * speed + 0.02,
-          Math.sin(phi) * Math.sin(theta) * speed
-        );
+        const speed = (0.04 + Math.random() * 0.065) * speedMult;
         scene.add(mesh);
         burstParticles.push({
           mesh,
-          vel,
+          vel: new THREE.Vector3(
+            Math.sin(phi) * Math.cos(theta) * speed,
+            Math.cos(phi) * speed + 0.015,
+            Math.sin(phi) * Math.sin(theta) * speed
+          ),
           life: 1.0,
-          decay: 0.018 + Math.random() * 0.016,
+          decay: 0.02 + Math.random() * 0.018,
         });
       }
-    }
+    };
 
-    // -------------------------------------------------------------------------
-    // 8. INTERACTION & ANIMATION CONTROLLER
-    // -------------------------------------------------------------------------
-    const mouse = { x: 0, y: 0, ndcX: 0, ndcY: 0 };
+    interface SmokePuff {
+      sprite: THREE.Sprite;
+      vel: THREE.Vector3;
+      life: number;
+      decay: number;
+      growRate: number;
+      rotSpeed: number;
+    }
+    const smokePuffs: SmokePuff[] = [];
+
+    const spawnSmokePuff = (
+      origin: THREE.Vector3,
+      count = 6,
+      spread = 0.035,
+      upwardBias = 0.032,
+      initialScale = 0.35
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: smokeTexture,
+          color: i % 2 === 0 ? 0xa78bfa : 0x7c3aed,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const sprite = new THREE.Sprite(mat);
+        sprite.position.copy(origin);
+        sprite.scale.setScalar(initialScale * (0.8 + Math.random() * 0.5));
+        sprite.material.rotation = Math.random() * Math.PI * 2;
+        scene.add(sprite);
+
+        smokePuffs.push({
+          sprite,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * spread,
+            upwardBias + Math.random() * 0.025,
+            (Math.random() - 0.5) * spread
+          ),
+          life: 1.0,
+          decay: 0.014 + Math.random() * 0.012,
+          growRate: 0.024 + Math.random() * 0.016,
+          rotSpeed: (Math.random() - 0.5) * 2.2,
+        });
+      }
+    };
+
+    // 8. Scroll Pose Interpolation
+    const sampleScrollPose = (progress: number) => {
+      const p = THREE.MathUtils.clamp(progress, 0, 1);
+      let k0 = SCROLL_KEYFRAMES[0];
+      let k1 = SCROLL_KEYFRAMES[SCROLL_KEYFRAMES.length - 1];
+
+      for (let i = 0; i < SCROLL_KEYFRAMES.length - 1; i++) {
+        if (p >= SCROLL_KEYFRAMES[i].p && p <= SCROLL_KEYFRAMES[i + 1].p) {
+          k0 = SCROLL_KEYFRAMES[i];
+          k1 = SCROLL_KEYFRAMES[i + 1];
+          break;
+        }
+      }
+
+      const rawT = (p - k0.p) / Math.max(0.0001, k1.p - k0.p);
+      const t = rawT * rawT * (3 - 2 * rawT);
+      const arcBoost = Math.sin(rawT * Math.PI) * 0.06 * Math.sign(k1.nx - k0.nx || 1);
+
+      return {
+        nx: THREE.MathUtils.lerp(k0.nx, k1.nx, t),
+        ny: THREE.MathUtils.lerp(k0.ny, k1.ny, t) + arcBoost,
+        z: THREE.MathUtils.lerp(k0.z, k1.z, t),
+        rotZ: THREE.MathUtils.lerp(k0.rotZ, k1.rotZ, t),
+        rotY: THREE.MathUtils.lerp(k0.rotY, k1.rotY, t),
+        scale: THREE.MathUtils.lerp(k0.scale, k1.scale, t),
+      };
+    };
+
+    // 9. Interaction & Scroll Listeners
+    let targetScrollP = 0;
+    let smoothScrollP = 0;
+    let wasDetached = false;
+
+    const updateScrollTarget = () => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      targetScrollP = THREE.MathUtils.clamp(window.scrollY / maxScroll, 0, 1);
+    };
+    window.addEventListener('scroll', updateScrollTarget, { passive: true });
+    updateScrollTarget();
+
+    const mouse = { x: 0, y: 0 };
     const raycaster = new THREE.Raycaster();
     let hoveredTarget: 'genie' | 'lamp' | null = null;
     let sleepingState = false;
     let activeAction: Exclude<GenieAction, 'sleep'> | null = null;
     let actionTimer = 0;
-    let clickCycleIndex = 0;
+    let clickCycle = 0;
+    let pendingClickTimer: number | null = null;
+    let hasShownHoverSparkle = false;
+    let currentBubble: string | null = null;
+    let welcomeHintTimer = 5.2;
+    let hasInteracted = false;
+    let upsideDownQuipShown = false;
+    let upsideDownQuipTimer = 0;
+
+    const setBubble = (text: string | null) => {
+      if (currentBubble !== text) {
+        currentBubble = text;
+        setBubbleText(text);
+      }
+    };
 
     let nextBlinkTime = 2.2;
     let blinkProgress = 0;
     let isBlinking = false;
 
-    function setHappyEyes(happy: boolean) {
+    const setHappyEyes = (happy: boolean) => {
       leftEyePill.visible = !happy;
       rightEyePill.visible = !happy;
       leftEyeHappy.visible = happy;
       rightEyeHappy.visible = happy;
-    }
+    };
 
-    function triggerAction(action: GenieAction) {
+    const triggerAction = (action: GenieAction, markInteracted = true) => {
+      if (markInteracted) {
+        hasInteracted = true;
+      }
+
       if (action === 'sleep') {
         sleepingState = !sleepingState;
-        setIsSleeping(sleepingState);
         activeAction = null;
         setHappyEyes(false);
         if (!sleepingState) {
-          spawnBurst(new THREE.Vector3(0, 0.7, 0.2), 14, 0xa855f7, 0.8);
+          spawnBurst(genieAnchor.position.clone(), 14, 0xa855f7, 0.85);
         }
         return;
       }
 
       if (sleepingState) {
         sleepingState = false;
-        setIsSleeping(false);
       }
 
       activeAction = action;
       actionTimer = 0;
 
-      if (action === 'spin') {
+      if (action === 'spin' || action === 'flip') {
         setHappyEyes(true);
-        spawnBurst(new THREE.Vector3(0, 0.65, 0.2), 26, 0xc4b5fd, 1.15);
+        spawnBurst(genieAnchor.position.clone(), 22, 0xc4b5fd, 1.1);
       } else if (action === 'magic') {
-        setHappyEyes(false);
         magicRingGroup.visible = true;
-        spawnBurst(new THREE.Vector3(0, 0.5, 0.3), 18, 0x38bdf8, 0.9);
-      } else if (action === 'peekaboo') {
-        setHappyEyes(true);
-        spawnBurst(new THREE.Vector3(0, -0.85, 0.2), 20, 0xa855f7, 0.85);
+        spawnBurst(genieAnchor.position.clone(), 18, 0x38bdf8, 0.95);
       } else if (action === 'wave') {
         setHappyEyes(true);
       } else if (action === 'lampRub') {
-        spawnBurst(new THREE.Vector3(1.48, -0.82, 0.1), 24, 0xc4b5fd, 1.1);
+        spawnBurst(lampGroup.position.clone().add(new THREE.Vector3(1.2, 0.8, 0.1)), 22, 0xc4b5fd, 1.0);
       }
-    }
+    };
 
     triggerActionRef.current = triggerAction;
+
+    const raycastAtClient = (clientX: number, clientY: number) => {
+      const ndcX = (clientX / window.innerWidth) * 2 - 1;
+      const ndcY = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      const hits = raycaster.intersectObjects([genieAnchor, lampGroup], true);
+      const hit = hits.find((h) => h.object.userData?.interactive);
+      return hit ? (hit.object.userData.interactive as 'genie' | 'lamp') : null;
+    };
 
     const onMouseMove = (e: MouseEvent) => {
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (
-        e.clientX >= rect.left &&
-        e.clientX <= rect.right &&
-        e.clientY >= rect.top &&
-        e.clientY <= rect.bottom
-      ) {
-        mouse.ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        mouse.ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-        raycaster.setFromCamera(new THREE.Vector2(mouse.ndcX, mouse.ndcY), camera);
-        const hits = raycaster.intersectObjects(rootGroup.children, true);
-        const hitInteractive = hits.find((h) => h.object.userData?.interactive);
-        hoveredTarget = hitInteractive
-          ? (hitInteractive.object.userData.interactive as 'genie' | 'lamp')
-          : null;
-        renderer.domElement.style.cursor = hoveredTarget ? 'pointer' : 'default';
-      } else {
-        hoveredTarget = null;
-        renderer.domElement.style.cursor = 'default';
+      const nextHovered = raycastAtClient(e.clientX, e.clientY);
+      if (nextHovered === 'genie' && hoveredTarget !== 'genie' && !hasShownHoverSparkle) {
+        hasShownHoverSparkle = true;
+        spawnBurst(genieAnchor.position.clone(), 8, 0xc4b5fd, 0.55);
       }
+      hoveredTarget = nextHovered;
+      document.body.style.cursor = hoveredTarget ? 'pointer' : '';
     };
 
-    const onCanvasClick = (e: MouseEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const onWindowClick = (e: MouseEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('button, a, input, textarea')) return;
+      if (e.detail >= 2) return;
 
-      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      const hits = raycaster.intersectObjects(rootGroup.children, true);
-      const hitInteractive = hits.find((h) => h.object.userData?.interactive);
+      const hit = raycastAtClient(e.clientX, e.clientY);
+      if (!hit) return;
 
-      if (!hitInteractive) return;
-      const target = hitInteractive.object.userData.interactive;
-
-      if (target === 'lamp') {
+      hasInteracted = true;
+      if (hit === 'lamp') {
         triggerAction('lampRub');
-      } else if (target === 'genie') {
-        const cycle: Array<'spin' | 'magic' | 'peekaboo'> = ['spin', 'magic', 'peekaboo'];
-        triggerAction(cycle[clickCycleIndex % cycle.length]);
-        clickCycleIndex++;
+        return;
       }
+
+      if (pendingClickTimer !== null) {
+        window.clearTimeout(pendingClickTimer);
+      }
+      pendingClickTimer = window.setTimeout(() => {
+        pendingClickTimer = null;
+        const cycle: Array<'wave' | 'flip' | 'magic'> = ['wave', 'flip', 'magic'];
+        triggerAction(cycle[clickCycle % cycle.length]);
+        clickCycle++;
+      }, 210);
+    };
+
+    const onWindowDblClick = (e: MouseEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('button, a, input, textarea')) return;
+
+      const hit = raycastAtClient(e.clientX, e.clientY);
+      if (hit !== 'genie') return;
+
+      if (pendingClickTimer !== null) {
+        window.clearTimeout(pendingClickTimer);
+        pendingClickTimer = null;
+      }
+      hasInteracted = true;
+      triggerAction('sleep');
+    };
+
+    const onResize = () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      updateScrollTarget();
     };
 
     window.addEventListener('mousemove', onMouseMove);
-    renderer.domElement.addEventListener('click', onCanvasClick);
+    window.addEventListener('click', onWindowClick);
+    window.addEventListener('dblclick', onWindowDblClick);
+    window.addEventListener('resize', onResize);
 
-    const handleResize = () => {
-      if (!container) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (w === 0 || h === 0) return;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
+    // Launch "Smoke-to-Genie" emergence state (only plays near page top)
+    let introElapsed = window.scrollY > 80 ? 99 : 0;
+    const INTRO_DURATION = 2.1;
+    let introComplete = introElapsed >= INTRO_DURATION;
+    let introPuffCooldown = 0;
+    let introRevealTriggered = false;
 
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(container);
-    window.addEventListener('resize', handleResize);
+    const genieSolidMats = [bodyIndigoMat, turbanMat, visorMat];
+    if (!introComplete) {
+      genieAnchor.visible = false;
+      genieSolidMats.forEach((m) => {
+        m.transparent = true;
+        m.opacity = 0;
+        m.emissive = new THREE.Color(0x7c3aed);
+        m.emissiveIntensity = 1.6;
+        m.needsUpdate = true;
+      });
+    }
 
-    // -------------------------------------------------------------------------
-    // 9. ANIMATION LOOP
-    // -------------------------------------------------------------------------
+    // 10. Main 60FPS Animation Loop
     const clock = new THREE.Clock();
-    let animationFrameId = 0;
+    const headWorldPos = new THREE.Vector3();
+    const gazeRaycaster = new THREE.Raycaster();
+    const gazeNdc = new THREE.Vector2();
+    const cursorWorldPos = new THREE.Vector3();
+    const localTarget = new THREE.Vector3();
+    const headToCursorLocal = new THREE.Vector3();
+    let animFrameId = 0;
+    let stardustCooldown = 0;
+
+    const damp = (current: number, target: number, lambda: number, dt: number) =>
+      THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
 
     const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
+      animFrameId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
       const isCtaHover = ctaHoveredRef.current;
 
-      // Sync happy eyes for CTA hover when idle
-      if (!activeAction && !sleepingState) {
-        setHappyEyes(isCtaHover);
+      smoothScrollP = damp(smoothScrollP, targetScrollP, 1.8, dt);
+      const scrollVel = targetScrollP - smoothScrollP;
+      const speed = Math.abs(scrollVel);
+
+      const frustum = getFrustumSize();
+      const responsiveScale = THREE.MathUtils.clamp(frustum.width / 11.2, 0.58, 1.0);
+      const pose = sampleScrollPose(smoothScrollP);
+
+      const isDetached = smoothScrollP > 0.055;
+      if (isDetached !== wasDetached) {
+        wasDetached = isDetached;
+        spawnBurst(genieAnchor.position.clone(), 16, 0xc4b5fd, 0.9);
       }
 
-      // Natural Blinking
+      // Lamp tracks hero scroll
+      const worldPerPixel = frustum.height / window.innerHeight;
+      const lampHomeX = 0.24 * frustum.width * (frustum.width < 8 ? 0.55 : 1.0);
+      const lampHomeY = -0.27 * frustum.height + window.scrollY * worldPerPixel;
+      let lampTargetY = lampHomeY + Math.sin(t * 1.8) * 0.06;
+      let lampTargetRotZ = Math.sin(t * 1.1) * 0.03;
+
+      if (activeAction === 'lampRub') {
+        const p = Math.min(actionTimer / 1.2, 1);
+        lampTargetRotZ = Math.sin(p * Math.PI * 5) * 0.22 * (1 - p);
+        lampTargetY += Math.sin(p * Math.PI) * 0.18;
+      }
+
+      lampGroup.position.set(lampHomeX, lampTargetY, 0);
+      lampGroup.rotation.z = THREE.MathUtils.lerp(lampGroup.rotation.z, lampTargetRotZ, dt * 8);
+      lampGroup.scale.setScalar(0.92 * responsiveScale);
+      lampGroup.visible = lampGroup.position.y < frustum.height * 0.85;
+      lampGroup.updateMatrixWorld(true);
+
+      // Genie Scroll Position & Velocity Banking
+      const xSpread = frustum.width < 8 ? 0.65 : 1.0;
+      const targetX = pose.nx * frustum.width * xSpread;
+      const targetY = pose.ny * frustum.height + (sleepingState ? -0.18 : Math.sin(t * 2.3) * 0.11);
+      const targetZ = pose.z + (hoveredTarget === 'genie' && !sleepingState ? 0.4 : 0);
+      const finalScale = pose.scale * responsiveScale;
+
+      let introSmokeVisibility = 1.0;
+
+      if (!introComplete) {
+        const speedUp = targetScrollP > 0.03 ? 3.5 : 1.0;
+        introElapsed += dt * speedUp;
+        introPuffCooldown -= dt;
+
+        if (introElapsed < 0.55) {
+          const p1 = introElapsed / 0.55;
+          lampGroup.rotation.z = Math.sin(p1 * Math.PI * 6) * 0.16 * (1 - p1 * 0.3);
+          lampGroup.position.y += Math.sin(p1 * Math.PI) * 0.14;
+          lampGroup.updateMatrixWorld(true);
+          geniePointLight.intensity = 2.4 + p1 * 3.2;
+
+          const lampSpoutPos = new THREE.Vector3(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          genieAnchor.visible = false;
+          genieAnchor.position.copy(lampSpoutPos);
+          genieAnchor.scale.setScalar(0.01);
+          introSmokeVisibility = p1 * 0.5;
+
+          if (introPuffCooldown <= 0) {
+            introPuffCooldown = 0.055;
+            spawnSmokePuff(lampSpoutPos, 3, 0.04, 0.045, 0.32);
+          }
+        } else if (introElapsed < INTRO_DURATION) {
+          genieAnchor.visible = true;
+          const lampSpoutPos = new THREE.Vector3(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          const rawP = (introElapsed - 0.55) / (INTRO_DURATION - 0.55);
+          const easeOut = 1 - Math.pow(1 - rawP, 3);
+          const overshoot = rawP > 0.7 ? Math.sin(((rawP - 0.7) / 0.3) * Math.PI) * 0.06 : 0;
+
+          const heroTarget = new THREE.Vector3(targetX, targetY, targetZ);
+          const midArc = new THREE.Vector3(
+            THREE.MathUtils.lerp(lampSpoutPos.x, heroTarget.x, 0.5) + 0.45,
+            THREE.MathUtils.lerp(lampSpoutPos.y, heroTarget.y, 0.5) + 0.3,
+            0.3
+          );
+          const posA = new THREE.Vector3().lerpVectors(lampSpoutPos, midArc, easeOut);
+          const posB = new THREE.Vector3().lerpVectors(midArc, heroTarget, easeOut);
+          genieAnchor.position.lerpVectors(posA, posB, easeOut);
+
+          genieAnchor.rotation.y = THREE.MathUtils.lerp(-Math.PI * 1.5, pose.rotY, easeOut);
+          genieAnchor.rotation.z = THREE.MathUtils.lerp(0.35, pose.rotZ, easeOut);
+          genieAnchor.scale.setScalar(Math.max(0.02, finalScale * (easeOut + overshoot)));
+
+          const solidProgress = THREE.MathUtils.smoothstep(rawP, 0.18, 0.85);
+          genieSolidMats.forEach((m) => {
+            m.opacity = solidProgress;
+            m.emissiveIntensity = (1 - solidProgress) * 1.8;
+          });
+          eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.8, solidProgress);
+          introSmokeVisibility = THREE.MathUtils.lerp(0.5, 1.0, easeOut);
+
+          if (rawP < 0.78 && introPuffCooldown <= 0) {
+            introPuffCooldown = 0.06;
+            spawnSmokePuff(genieAnchor.position.clone(), 2, 0.055, 0.02, 0.55);
+          }
+
+          if (rawP >= 0.85 && !introRevealTriggered) {
+            introRevealTriggered = true;
+            spawnBurst(genieAnchor.position.clone(), 22, 0xc4b5fd, 1.0);
+            triggerAction('wave', false);
+          }
+        } else {
+          introComplete = true;
+          genieAnchor.visible = true;
+          geniePointLight.intensity = 2.4;
+          genieSolidMats.forEach((m) => {
+            m.transparent = false;
+            m.opacity = 1;
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+            m.needsUpdate = true;
+          });
+        }
+      }
+
+      if (introComplete) {
+        genieAnchor.position.x = damp(genieAnchor.position.x, targetX, 2.6, dt);
+        genieAnchor.position.y = damp(genieAnchor.position.y, targetY, 2.6, dt);
+        genieAnchor.position.z = damp(genieAnchor.position.z, targetZ, 2.8, dt);
+
+        const velTiltZ = THREE.MathUtils.clamp(-scrollVel * 1.8, -0.22, 0.22);
+        genieAnchor.rotation.z = damp(genieAnchor.rotation.z, pose.rotZ + velTiltZ, 2.5, dt);
+        genieAnchor.rotation.y = damp(genieAnchor.rotation.y, pose.rotY, 2.6, dt);
+
+        const dampedScale = damp(genieAnchor.scale.x, finalScale, 3.0, dt);
+        genieAnchor.scale.setScalar(dampedScale);
+      }
+
+      const curScale = genieAnchor.scale.x;
+      geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.5, 1.2));
+
+      stardustCooldown -= dt;
+      if (introComplete && speed > 0.004 && stardustCooldown <= 0) {
+        stardustCooldown = 0.045;
+        spawnBurst(genieAnchor.position.clone(), 2, 0xc4b5fd, 0.45);
+      }
+
+      const cosRoll = Math.cos(genieAnchor.rotation.z);
+      const isUpsideDown = cosRoll < -0.35;
+
+      if (!activeAction && !sleepingState) {
+        setHappyEyes(isUpsideDown || (isCtaHover && !isDetached));
+      }
+
       if (!sleepingState && !leftEyeHappy.visible) {
         if (!isBlinking && t > nextBlinkTime) {
           isBlinking = true;
@@ -719,212 +976,213 @@ export default function GenieMascot({
         }
         if (isBlinking) {
           blinkProgress += dt * 9.5;
-          const scaleY = 1 - Math.sin(Math.min(blinkProgress, Math.PI)) * 0.92;
-          leftEyePill.scale.y = scaleY;
-          rightEyePill.scale.y = scaleY;
+          const sy = 1 - Math.sin(Math.min(blinkProgress, Math.PI)) * 0.92;
+          leftEyePill.scale.y = sy;
+          rightEyePill.scale.y = sy;
           if (blinkProgress >= Math.PI) {
             isBlinking = false;
             leftEyePill.scale.y = 1;
             rightEyePill.scale.y = 1;
-            nextBlinkTime = t + 2.4 + Math.random() * 3.2;
+            nextBlinkTime = t + 2.4 + Math.random() * 3.0;
           }
         }
       }
 
-      let targetLookX = mouse.x;
-      let targetLookY = mouse.y;
-      if (isCtaHover && !sleepingState) {
-        targetLookX = -0.85;
-        targetLookY = -0.45;
-      } else if (sleepingState) {
-        targetLookX = 0;
-        targetLookY = -0.55;
+      // Ensure world matrices reflect this frame's scroll position & rotation
+      genieAnchor.updateMatrixWorld(true);
+
+      let headTargetRotY = 0;
+      let headTargetRotX = 0;
+      let headTargetRotZ = 0;
+      let eyeTargetX = 0;
+      let eyeTargetY = -0.01;
+
+      if (sleepingState) {
+        headTargetRotY = 0;
+        headTargetRotX = 0.24;
+        eyeTargetX = 0;
+        eyeTargetY = -0.035;
+      } else if (isCtaHover && !isDetached) {
+        headTargetRotY = -0.42;
+        headTargetRotX = 0.16;
+        eyeTargetX = -0.055;
+        eyeTargetY = -0.03;
+      } else {
+        gazeNdc.set(mouse.x, mouse.y);
+        gazeRaycaster.setFromCamera(gazeNdc, camera);
+
+        const gazePlaneZ = genieAnchor.position.z + 2.4;
+        const dirZ = gazeRaycaster.ray.direction.z;
+        const tPlane =
+          Math.abs(dirZ) > 0.0001
+            ? (gazePlaneZ - gazeRaycaster.ray.origin.z) / dirZ
+            : 6.0;
+
+        cursorWorldPos
+          .copy(gazeRaycaster.ray.origin)
+          .addScaledVector(gazeRaycaster.ray.direction, Math.max(0.5, tPlane));
+
+        localTarget.copy(cursorWorldPos);
+        genieGroup.worldToLocal(localTarget);
+
+        headToCursorLocal.copy(localTarget).sub(headGroup.position);
+
+        const safeZ = Math.max(0.85, headToCursorLocal.z);
+        const horizDist = Math.hypot(headToCursorLocal.x, safeZ);
+
+        const rawYaw = Math.atan2(headToCursorLocal.x, safeZ);
+        const rawPitch = -Math.atan2(headToCursorLocal.y, horizDist);
+
+        headTargetRotY = THREE.MathUtils.clamp(rawYaw * 0.72, -0.58, 0.58);
+        headTargetRotX = THREE.MathUtils.clamp(rawPitch * 0.68, -0.36, 0.36);
+
+        const normX = THREE.MathUtils.clamp(headToCursorLocal.x / (safeZ * 1.15), -1, 1);
+        const normY = THREE.MathUtils.clamp(headToCursorLocal.y / (safeZ * 1.15), -1, 1);
+        eyeTargetX = normX * 0.072;
+        eyeTargetY = -0.01 + normY * 0.052;
       }
 
-      let lampTargetY = -1.78 + Math.sin(t * 1.8) * 0.065;
-      let lampTargetRotZ = Math.sin(t * 1.1) * 0.03;
-      let lampLightTarget = 2.2 + Math.sin(t * 2.5) * 0.35;
+      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.5) * 0.08, 0.15);
+      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.5 + 1.2) * 0.08, 0.15);
 
-      let genieTargetY = sleepingState
-        ? 0.28 + Math.sin(t * 1.2) * 0.04
-        : 0.62 + Math.sin(t * 2.2) * 0.11;
-      const genieTargetZ = hoveredTarget === 'genie' && !sleepingState ? 0.38 : 0.0;
-      let genieTargetScale = 1.0;
-      const genieTargetRotY = targetLookX * 0.22;
-      const genieTargetRotZ = -targetLookX * 0.08;
+      if (isUpsideDown && !sleepingState && !activeAction) {
+        leftHandPos.set(-1.02 + Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
+        rightHandPos.set(1.02 - Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
+      } else if (isCtaHover && !isDetached && !sleepingState && !activeAction) {
+        rightHandPos.set(1.02 + Math.sin(t * 11) * 0.14, 0.25 + Math.cos(t * 11) * 0.06, 0.35);
+      }
 
-      const headTargetRotY = THREE.MathUtils.clamp(targetLookX * 0.48, -0.58, 0.58);
-      const headTargetRotX = THREE.MathUtils.clamp(-targetLookY * 0.34, -0.35, 0.38);
-      let headTargetRotZ = 0;
-
-      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.4) * 0.07, 0.15);
-      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.4 + 1.2) * 0.07, 0.15);
-
-      const targetEyeEmissive = sleepingState
-        ? 0.65
-        : hoveredTarget === 'genie' || isCtaHover
-        ? 3.4
-        : 2.3;
-      eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(
-        eyeGlowMat.emissiveIntensity,
-        targetEyeEmissive,
-        dt * 6
-      );
-
+      const targetEyeEmissive = sleepingState ? 0.65 : hoveredTarget === 'genie' || isUpsideDown ? 3.3 : 2.3;
+      if (introComplete) {
+        eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(eyeGlowMat.emissiveIntensity, targetEyeEmissive, dt * 6);
+      }
       if (sleepingState) {
         leftEyePill.scale.y = THREE.MathUtils.lerp(leftEyePill.scale.y, 0.14, dt * 5);
         rightEyePill.scale.y = THREE.MathUtils.lerp(rightEyePill.scale.y, 0.14, dt * 5);
       }
 
-      if (isCtaHover && !sleepingState && !activeAction) {
-        rightHandPos.set(1.02 + Math.sin(t * 11) * 0.14, 0.25 + Math.cos(t * 11) * 0.06, 0.35);
-        lampLightTarget = 3.4;
-      }
-
+      // Micro-Actions
       if (activeAction) {
         actionTimer += dt;
-
         if (activeAction === 'spin') {
-          const p = Math.min(actionTimer / 1.15, 1);
-          const ease = 1 - Math.pow(1 - p, 3);
-          genieGroup.rotation.y = ease * Math.PI * 2;
-          genieTargetY += Math.sin(p * Math.PI) * 0.32;
+          const p = Math.min(actionTimer / 1.05, 1);
+          genieGroup.rotation.y = (1 - Math.pow(1 - p, 3)) * Math.PI * 2;
           leftHandPos.set(-1.05, 0.15, 0.25);
           rightHandPos.set(1.05, 0.15, 0.25);
           if (p >= 1) {
             activeAction = null;
             genieGroup.rotation.y = 0;
-            setHappyEyes(false);
+          }
+        } else if (activeAction === 'flip') {
+          const p = Math.min(actionTimer / 1.15, 1);
+          const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          genieGroup.rotation.z = ease * Math.PI * 2;
+          genieGroup.position.y = Math.sin(p * Math.PI) * 0.35;
+          leftHandPos.set(-1.05, 0.2, 0.25);
+          rightHandPos.set(1.05, 0.2, 0.25);
+          if (p >= 1) {
+            activeAction = null;
+            genieGroup.rotation.z = 0;
+            genieGroup.position.y = 0;
           }
         } else if (activeAction === 'magic') {
-          const p = Math.min(actionTimer / 2.4, 1);
+          const p = Math.min(actionTimer / 2.2, 1);
           leftHandPos.set(-1.02, 0.28 + Math.sin(t * 8) * 0.06, 0.35);
           rightHandPos.set(1.02, 0.28 + Math.cos(t * 8) * 0.06, 0.35);
-          lampLightTarget = 4.2;
-
           const ringScale = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1.0;
           magicRingGroup.scale.setScalar(Math.max(0.001, ringScale));
           outerRuneRing.rotation.z += dt * 1.8;
           innerRuneRing.rotation.z -= dt * 2.6;
           magicRingGroup.rotation.y += dt * 0.9;
-
           if (p >= 1) {
             activeAction = null;
             magicRingGroup.visible = false;
           }
-        } else if (activeAction === 'peekaboo') {
-          const p = Math.min(actionTimer / 1.65, 1);
-          if (p < 0.4) {
-            const k = p / 0.4;
-            genieTargetY = THREE.MathUtils.lerp(0.62, -1.05, k * k);
-            genieTargetScale = THREE.MathUtils.lerp(1.0, 0.18, k * k);
-          } else if (p < 0.62) {
-            genieTargetY = -1.05;
-            genieTargetScale = 0.18;
-          } else {
-            const k = (p - 0.62) / 0.38;
-            const overshoot = 1 + Math.sin(k * Math.PI) * 0.18;
-            genieTargetY = THREE.MathUtils.lerp(-1.05, 0.68, k) + Math.sin(k * Math.PI) * 0.2;
-            genieTargetScale = THREE.MathUtils.lerp(0.18, 1.0, k) * overshoot;
-            if (k > 0.15 && k < 0.22) {
-              spawnBurst(new THREE.Vector3(0, -0.5, 0.2), 12, 0xc4b5fd, 0.9);
-            }
-          }
-          if (p >= 1) {
-            activeAction = null;
-            setHappyEyes(false);
-          }
         } else if (activeAction === 'wave') {
-          const p = Math.min(actionTimer / 1.5, 1);
+          const p = Math.min(actionTimer / 1.4, 1);
           rightHandPos.set(1.05 + Math.sin(t * 14) * 0.16, 0.32 + Math.cos(t * 14) * 0.06, 0.35);
-          headTargetRotZ = -0.12;
-          if (p >= 1) {
-            activeAction = null;
-            setHappyEyes(false);
-          }
+          headTargetRotZ = -0.14;
+          if (p >= 1) activeAction = null;
         } else if (activeAction === 'lampRub') {
-          const p = Math.min(actionTimer / 1.25, 1);
-          lampTargetRotZ = Math.sin(p * Math.PI * 5) * 0.22 * (1 - p);
-          lampTargetY += Math.sin(p * Math.PI) * 0.18;
-          lampLightTarget = 4.8;
-          if (p >= 1) {
-            activeAction = null;
-          }
+          if (actionTimer >= 1.2) activeAction = null;
         }
+      } else {
+        genieGroup.position.y = THREE.MathUtils.lerp(genieGroup.position.y, 0, dt * 6);
+        genieGroup.rotation.z = THREE.MathUtils.lerp(genieGroup.rotation.z, 0, dt * 6);
       }
 
-      // Smooth Transform Interpolation
-      lampGroup.position.y = THREE.MathUtils.lerp(lampGroup.position.y, lampTargetY, dt * 6);
-      lampGroup.rotation.z = THREE.MathUtils.lerp(lampGroup.rotation.z, lampTargetRotZ, dt * 8);
-      lampPointLight.intensity = THREE.MathUtils.lerp(
-        lampPointLight.intensity,
-        lampLightTarget,
-        dt * 6
+      headGroup.rotation.y = damp(headGroup.rotation.y, headTargetRotY, 9.0, dt);
+      headGroup.rotation.x = damp(headGroup.rotation.x, headTargetRotX, 9.0, dt);
+      headGroup.rotation.z = damp(headGroup.rotation.z, headTargetRotZ, 8.0, dt);
+
+      eyesContainer.position.x = damp(eyesContainer.position.x, eyeTargetX, 13.0, dt);
+      eyesContainer.position.y = damp(eyesContainer.position.y, eyeTargetY, 13.0, dt);
+
+      turbanLogo.position.y = 0.14 + Math.sin(t * 3.0) * 0.02;
+      turbanLogo.rotation.y = Math.sin(t * 1.6) * 0.18;
+
+      const handAlpha = 1 - Math.exp(-5.0 * dt);
+      leftHand.position.lerp(leftHandPos, handAlpha);
+      rightHand.position.lerp(rightHandPos, handAlpha);
+
+      // Update world matrices before anchoring the volumetric smoke tail
+      genieAnchor.updateMatrixWorld(true);
+      lampGroup.updateMatrixWorld(true);
+
+      // Volumetric Smoke Tail (spout S-curve anchored -> billowing comet trail)
+      const torsoWorldBottom = new THREE.Vector3(0, -0.62, 0).applyMatrix4(genieGroup.matrixWorld);
+      const lampSpoutWorldPos = new THREE.Vector3(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+
+      tailHistory[tailSegments - 1].copy(torsoWorldBottom);
+      for (let i = tailSegments - 2; i >= 0; i--) {
+        tailHistory[i].lerp(tailHistory[i + 1], 1 - Math.exp(-13 * dt));
+      }
+
+      const localDown = new THREE.Vector3(0, -1, 0).applyQuaternion(genieAnchor.quaternion).normalize();
+      const attachBlend = 1 - THREE.MathUtils.smoothstep(smoothScrollP, 0.02, 0.09);
+
+      const spoutExitTangent = lampSpoutWorldPos.clone().add(new THREE.Vector3(0.35, 0.55, 0.1));
+      const torsoEntryTangent = torsoWorldBottom.clone().add(new THREE.Vector3(0.25, -0.55, 0));
+      const anchoredCurve = new THREE.CubicBezierCurve3(
+        lampSpoutWorldPos,
+        spoutExitTangent,
+        torsoEntryTangent,
+        torsoWorldBottom
       );
 
-      genieGroup.position.y = THREE.MathUtils.lerp(genieGroup.position.y, genieTargetY, dt * 7);
-      genieGroup.position.z = THREE.MathUtils.lerp(genieGroup.position.z, genieTargetZ, dt * 6);
-      const curScale = THREE.MathUtils.lerp(genieGroup.scale.x, genieTargetScale, dt * 10);
-      genieGroup.scale.setScalar(curScale);
+      for (let i = 0; i < tailSegments; i++) {
+        const node = smokeTailNodes[i];
+        const frac = i / (tailSegments - 1);
 
-      if (activeAction !== 'spin') {
-        genieGroup.rotation.y = THREE.MathUtils.lerp(
-          genieGroup.rotation.y,
-          genieTargetRotY,
-          dt * 5
-        );
+        const anchoredPos = anchoredCurve.getPoint(frac);
+        const curlAmp = Math.sin(frac * Math.PI) * 0.16;
+        anchoredPos.x += Math.sin(t * 2.8 - frac * 5.2 + node.phase * 0.25) * curlAmp;
+        anchoredPos.y += Math.cos(t * 2.1 - frac * 4.0) * curlAmp * 0.4;
+        anchoredPos.z += Math.cos(t * 2.5 - frac * 4.6) * curlAmp * 0.7;
+
+        const distFromTorso = (1 - frac) * 1.15 * curScale;
+        const billowX = Math.sin(t * 3.6 - frac * 5.5 + node.phase * 0.2) * 0.18 * (1 - frac);
+        const billowY = Math.cos(t * 3.0 - frac * 4.2) * 0.1 * (1 - frac);
+        const freePos = tailHistory[i]
+          .clone()
+          .addScaledVector(localDown, distFromTorso * 0.55)
+          .add(new THREE.Vector3(billowX, billowY, 0));
+
+        node.sprite.position.lerpVectors(freePos, anchoredPos, attachBlend);
+
+        node.sprite.material.rotation += dt * node.rotSpeed;
+        const breathe = 1 + Math.sin(t * 3.2 + node.phase) * 0.12;
+        const s = node.baseScale * curScale * breathe * THREE.MathUtils.lerp(0.88, 1.0, attachBlend);
+        node.sprite.scale.set(s, s * 1.08, 1);
+
+        node.sprite.material.opacity = node.baseOpacity * introSmokeVisibility;
       }
-      genieGroup.rotation.z = THREE.MathUtils.lerp(genieGroup.rotation.z, genieTargetRotZ, dt * 5);
-
-      headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headTargetRotY, dt * 7);
-      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headTargetRotX, dt * 7);
-      headGroup.rotation.z = THREE.MathUtils.lerp(headGroup.rotation.z, headTargetRotZ, dt * 7);
-
-      const eyeOffsetX = THREE.MathUtils.clamp(targetLookX * 0.055, -0.06, 0.06);
-      const eyeOffsetY = THREE.MathUtils.clamp(targetLookY * 0.04, -0.045, 0.045);
-      eyesContainer.position.x = THREE.MathUtils.lerp(eyesContainer.position.x, eyeOffsetX, dt * 9);
-      eyesContainer.position.y = THREE.MathUtils.lerp(
-        eyesContainer.position.y,
-        -0.01 + eyeOffsetY,
-        dt * 9
-      );
-
-      turbanGem.position.y = 0.14 + Math.sin(t * 3.0) * 0.025;
-      turbanGem.rotation.y = Math.sin(t * 1.6) * 0.25;
-
-      leftHand.position.lerp(leftHandPos, dt * 8);
-      rightHand.position.lerp(rightHandPos, dt * 8);
-
-      // Undulating Plasma Tail
-      const tailStartY = lampGroup.position.y + 0.86;
-      const tailEndY = genieGroup.position.y - 0.55 * curScale;
-      for (let i = 0; i < tailRings.length; i++) {
-        const ring = tailRings[i];
-        const frac = ring.userData.t as number;
-        const y = THREE.MathUtils.lerp(tailStartY, tailEndY, frac);
-        const swayX = Math.sin(t * 3.4 - frac * 4.5) * 0.14 * Math.sin(frac * Math.PI);
-        const swayZ = Math.cos(t * 2.8 - frac * 3.8) * 0.09 * Math.sin(frac * Math.PI);
-        ring.position.set(swayX, y, swayZ);
-        ring.scale.setScalar(curScale);
-      }
-
-      // Rising Embers
-      const posArr = emberGeo.attributes.position.array as Float32Array;
-      for (let i = 0; i < emberCount; i++) {
-        posArr[i * 3 + 1] += emberSpeeds[i];
-        posArr[i * 3] += Math.sin(t * 2 + i) * 0.002;
-        if (posArr[i * 3 + 1] > 1.8) {
-          posArr[i * 3 + 1] = -1.3;
-          posArr[i * 3] = (Math.random() - 0.5) * 1.4;
-        }
-      }
-      emberGeo.attributes.position.needsUpdate = true;
 
       // Update Burst Particles
       for (let i = burstParticles.length - 1; i >= 0; i--) {
         const p = burstParticles[i];
         p.mesh.position.add(p.vel);
-        p.vel.y -= 0.0018;
+        p.vel.y -= 0.0014;
         p.mesh.rotation.x += 0.12;
         p.mesh.rotation.y += 0.15;
         p.life -= p.decay;
@@ -937,20 +1195,89 @@ export default function GenieMascot({
         }
       }
 
+      // Update Emergence Smoke Puffs
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const sp = smokePuffs[i];
+        sp.sprite.position.add(sp.vel);
+        sp.vel.x *= 0.985;
+        sp.vel.z *= 0.985;
+        sp.sprite.scale.addScalar(sp.growRate);
+        sp.sprite.material.rotation += dt * sp.rotSpeed;
+        sp.life -= sp.decay;
+        sp.sprite.material.opacity = Math.max(0, sp.life * 0.65);
+
+        if (sp.life <= 0) {
+          scene.remove(sp.sprite);
+          sp.sprite.material.dispose();
+          smokePuffs.splice(i, 1);
+        }
+      }
+
+      // 1. Decide what whisper message (if any) should show
+      if (welcomeHintTimer > 0) welcomeHintTimer -= dt;
+      if (upsideDownQuipTimer > 0) upsideDownQuipTimer -= dt;
+
+      if (isUpsideDown && !upsideDownQuipShown && !sleepingState) {
+        upsideDownQuipShown = true;
+        upsideDownQuipTimer = 2.6;
+      } else if (!isUpsideDown) {
+        upsideDownQuipShown = false;
+      }
+
+      if (!showHintsRef.current || !introComplete || activeAction) {
+        setBubble(null);
+      } else if (sleepingState) {
+        setBubble('zZz');
+      } else if (hoveredTarget === 'genie') {
+        setBubble('click · trick   |   dbl-click · nap');
+      } else if (hoveredTarget === 'lamp') {
+        setBubble('✦ rub the lamp');
+      } else if (upsideDownQuipTimer > 0) {
+        setBubble('whoa, zero gravity ✦');
+      } else if (!hasInteracted && welcomeHintTimer > 0 && welcomeHintTimer < 3.6 && !isDetached) {
+        // Appears ~1.6s after load and fades cleanly at ~5.2s
+        setBubble('✦ click me for magic');
+      } else {
+        setBubble(null);
+      }
+
+      // 2. Project 3D head/lamp position into 2D viewport coordinates
+      if (bubbleRef.current) {
+        if (hoveredTarget === 'lamp') {
+          headWorldPos.copy(lampGroup.position).add(new THREE.Vector3(0.4, 1.35 * lampGroup.scale.y, 0));
+        } else {
+          // Float slightly above the genie's turban (or below when upside-down)
+          headGroup.getWorldPosition(headWorldPos);
+          headWorldPos.y += isUpsideDown ? -1.05 * curScale : 1.05 * curScale;
+        }
+
+        headWorldPos.project(camera);
+        const screenX = (headWorldPos.x * 0.5 + 0.5) * window.innerWidth;
+        const screenY = (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight;
+
+        const padX = Math.min(110, window.innerWidth / 2);
+        const clampedX = THREE.MathUtils.clamp(screenX, padX, window.innerWidth - padX);
+        const clampedY = THREE.MathUtils.clamp(screenY, 72, Math.max(72, window.innerHeight - 60));
+
+        bubbleRef.current.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+
       renderer.render(scene, camera);
     };
 
     animate();
 
-    // -------------------------------------------------------------------------
-    // 10. CLEANUP ON UNMOUNT
-    // -------------------------------------------------------------------------
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      cancelAnimationFrame(animFrameId);
+      if (pendingClickTimer !== null) {
+        window.clearTimeout(pendingClickTimer);
+      }
+      window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('resize', handleResize);
-      renderer.domElement.removeEventListener('click', onCanvasClick);
-      resizeObserver.disconnect();
+      window.removeEventListener('click', onWindowClick);
+      window.removeEventListener('dblclick', onWindowDblClick);
+      window.removeEventListener('resize', onResize);
+      document.body.style.cursor = '';
       triggerActionRef.current = null;
 
       burstGeo.dispose();
@@ -958,8 +1285,18 @@ export default function GenieMascot({
         scene.remove(p.mesh);
         (p.mesh.material as THREE.Material).dispose();
       }
+      for (const node of smokeTailNodes) {
+        scene.remove(node.sprite);
+        node.sprite.material.dispose();
+      }
+      for (const sp of smokePuffs) {
+        scene.remove(sp.sprite);
+        sp.sprite.material.dispose();
+      }
+      smokeTexture.dispose();
+
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+        if (obj instanceof THREE.Mesh) {
           obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
@@ -970,76 +1307,37 @@ export default function GenieMascot({
       });
 
       renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+      if (renderer.domElement.parentNode === stage) {
+        stage.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  const handleAction = (action: GenieAction) => {
-    triggerActionRef.current?.(action);
-  };
-
   return (
-    <div className={`relative flex flex-col items-center justify-center ${className}`}>
-      {/* Soft ambient violet glow behind the 3D mascot */}
+    <>
+      {/* Fixed, Non-Blocking Full-Viewport 3D Overlay */}
       <div
+        ref={stageRef}
         aria-hidden="true"
-        className={`pointer-events-none absolute z-0 h-[280px] w-[280px] rounded-full blur-2xl transition-all duration-500 sm:h-[340px] sm:w-[340px] ${
-          ctaHovered ? 'scale-110 opacity-100' : 'scale-100 opacity-85'
-        }`}
-        style={{
-          background:
-            'radial-gradient(circle, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.04) 45%, transparent 72%)',
-        }}
+        className="pointer-events-none fixed inset-0 z-40"
       />
 
-      {/* 3D WebGL Canvas Container */}
+      {/* 3D-Anchored Aesthetic Whisper Speech Bubble */}
       <div
-        ref={containerRef}
-        className="relative z-10 h-[440px] w-full select-none overflow-visible sm:h-[500px]"
-        aria-label="Interactive 3D CodeGenie Mascot"
-      />
-
-      {/* Subtle Action Pill Bar */}
-      {showControls && (
-        <div className="relative z-20 -mt-3 flex w-full flex-col items-center gap-2">
-          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)]/80 p-1.5 shadow-lg backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.03]">
-            {(
-              [
-                ['wave', 'Wave'],
-                ['magic', 'Cast Magic'],
-                ['lampRub', 'Rub Lamp'],
-                ['peekaboo', 'Peekaboo'],
-              ] as const
-            ).map(([action, label]) => (
-              <button
-                key={action}
-                type="button"
-                onClick={() => handleAction(action)}
-                className="rounded-full border border-transparent px-3.5 py-1.5 text-xs font-medium text-[var(--muted-ink)] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/45 hover:bg-violet-500/20 hover:text-[var(--ink)] active:scale-95 dark:text-zinc-300 dark:hover:text-white"
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => handleAction('sleep')}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95 ${
-                isSleeping
-                  ? 'border-violet-500/60 bg-violet-500/20 text-[var(--ink)] shadow-[0_0_14px_rgba(139,92,246,0.35)] dark:border-violet-400/70 dark:bg-violet-600/30 dark:text-violet-200'
-                  : 'border-transparent text-[var(--muted-ink)] hover:-translate-y-0.5 hover:border-violet-400/45 hover:bg-violet-500/20 hover:text-[var(--ink)] dark:text-zinc-300 dark:hover:text-white'
-              }`}
-            >
-              {isSleeping ? 'Wake' : 'Sleep'}
-            </button>
-          </div>
-          <p className="text-[11px] tracking-wide text-[var(--muted-ink)] dark:text-zinc-500">
-            Move your mouse or click the genie
-          </p>
+        ref={bubbleRef}
+        aria-hidden="true"
+        className={`pointer-events-none fixed left-0 top-0 z-50 transition-opacity duration-300 ease-out will-change-transform ${
+          bubbleText ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div
+          className={`max-w-[calc(100vw-24px)] whitespace-pre rounded-full border border-violet-500/25 bg-[var(--panel)]/90 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-[var(--ink)] shadow-[0_8px_28px_rgba(124,58,237,0.22)] backdrop-blur-md dark:border-violet-400/25 dark:bg-[#12101c]/80 dark:text-violet-100/95 ${
+            bubbleText === 'zZz' ? 'animate-pulse font-mono text-violet-500 dark:text-violet-300/90' : ''
+          }`}
+        >
+          {bubbleText}
         </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 }
-

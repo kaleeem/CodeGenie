@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 
 const GenieMascot = dynamic(() => import("@/components/GenieMascot"), {
   ssr: false,
-  loading: () => <div className="h-[440px] w-full sm:h-[500px]" />,
 });
 
 function FadeIn({
@@ -179,53 +178,54 @@ export function HomeSections() {
   } | null>(null);
 
   return (
-    <main className="relative isolate overflow-hidden bg-[var(--base)] text-[var(--ink)]">
-      {/* Very faint starfield backdrop */}
-      <StarChart className="absolute inset-x-0 top-0 -z-10 mx-auto h-[520px] w-full max-w-[1152px] opacity-80 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]" />
+    <>
+      <GenieMascot
+        ctaHovered={ctaHovered}
+        externalAction={mascotAction}
+        showControls={true}
+      />
 
-      {/* Hero: left copy + CTA, right interactive 3D Genie mascot */}
-      <section className="mx-auto max-w-[1152px] px-6 pt-16 pb-16 sm:px-8 sm:pt-24 sm:pb-24">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-          <div className="min-w-0">
-            <h1 className="max-w-[560px] text-[clamp(2.5rem,5vw,4rem)] font-semibold leading-[1.04] tracking-[-.045em] text-[var(--ink)]">
-              From idea <span className="text-[var(--headline)]">to code.</span>
-            </h1>
+      <main className="relative isolate overflow-hidden bg-[var(--base)] text-[var(--ink)]">
+        {/* Very faint starfield backdrop */}
+        <StarChart className="absolute inset-x-0 top-0 -z-10 mx-auto h-[520px] w-full max-w-[1152px] opacity-80 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]" />
 
-            <p className="mt-6 max-w-[512px] text-lg leading-relaxed text-[var(--muted-ink)]">
-              Start with a framework you love. Write, preview, and get AI help
-              without leaving your browser.
-            </p>
+        {/* Hero: left copy + CTA, right spacer preserving layout for the 3D Genie */}
+        <section className="mx-auto max-w-[1152px] px-6 pt-16 pb-16 sm:px-8 sm:pt-24 sm:pb-24">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+            <div className="min-w-0">
+              <h1 className="max-w-[560px] text-[clamp(2.5rem,5vw,4rem)] font-semibold leading-[1.04] tracking-[-.045em] text-[var(--ink)]">
+                From idea <span className="text-[var(--headline)]">to code.</span>
+              </h1>
 
-            <div className="mt-8">
-              <Button
-                size="lg"
-                asChild
-                onMouseEnter={() => setCtaHovered(true)}
-                onMouseLeave={() => setCtaHovered(false)}
-                onClick={() =>
-                  setMascotAction((prev) => ({
-                    action: "magic",
-                    id: (prev?.id ?? 0) + 1,
-                  }))
-                }
-              >
-                <Link href="/dashboard">
-                  Start a project
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
+              <p className="mt-6 max-w-[512px] text-lg leading-relaxed text-[var(--muted-ink)]">
+                Start with a framework you love. Write, preview, and get AI help
+                without leaving your browser.
+              </p>
+
+              <div className="mt-8">
+                <Button
+                  size="lg"
+                  asChild
+                  onMouseEnter={() => setCtaHovered(true)}
+                  onMouseLeave={() => setCtaHovered(false)}
+                  onClick={() =>
+                    setMascotAction((prev) => ({
+                      action: "magic",
+                      id: (prev?.id ?? 0) + 1,
+                    }))
+                  }
+                >
+                  <Link href="/dashboard">
+                    Start a project
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </div>
             </div>
-          </div>
 
-          <div className="min-w-0">
-            <GenieMascot
-              ctaHovered={ctaHovered}
-              externalAction={mascotAction}
-              showControls={true}
-            />
+            <div className="h-[320px] lg:h-[420px]" aria-hidden="true" />
           </div>
-        </div>
-      </section>
+        </section>
 
       {/* Editor preview: large and calm */}
       <section
@@ -289,7 +289,8 @@ export function HomeSections() {
           </FadeIn>
         </div>
       </section>
-    </main>
+      </main>
+    </>
   );
 }
 
