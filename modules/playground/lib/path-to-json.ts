@@ -87,7 +87,8 @@ export async function scanTemplateDirectory(
     ignorePatterns: [
       /^\..+\.swp$/,  // Vim swap files
       /^\.#/,         // Emacs backup files
-      /~$/            // Backup files
+      /~$/,           // Backup files
+      /\.(ico|png|jpe?g|gif|webp|woff2?|ttf|eot)$/i // Binary assets
     ],
     maxFileSize: 1024 * 1024 // 1MB
   };
