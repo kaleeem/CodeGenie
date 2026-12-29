@@ -1,52 +1,41 @@
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 
 interface LoadingStepProps {
   currentStep: number;
   step: number;
   label: string;
 }
+
 const LoadingStep: React.FC<LoadingStepProps> = ({
   currentStep,
   step,
   label,
 }) => (
-  <div className="flex items-center gap-2 mb-2 justify-center h-screen">
+  <div className="flex items-center gap-3 py-2">
     <div
-      className={`rounded-full p-1 ${
+      className={`grid size-6 shrink-0 place-items-center rounded-full border ${
         currentStep === step
-          ? "bg-red-100"
+          ? "border-[var(--brand)] bg-[var(--brand)]/15 text-[var(--brand)]"
           : currentStep > step
-          ? "bg-green-100"
-          : "bg-gray-100"
+          ? "border-[var(--status-ready)] bg-[var(--status-ready)]/15 text-[var(--status-ready)]"
+          : "border-[var(--line)] bg-[var(--raised)] text-[var(--muted-ink)]"
       }`}
     >
       {currentStep > step ? (
-        <svg
-          className="h-4 w-4 text-green-500"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M5 13l4 4L19 7"
-          />
-        </svg>
+        <Check className="h-3.5 w-3.5" />
       ) : currentStep === step ? (
-        <Loader2 className="h-4 w-4 text-red-500 animate-spin" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
       ) : (
-        <div className="h-4 w-4 rounded-full bg-gray-300" />
+        <span className="size-1.5 rounded-full bg-current opacity-50" />
       )}
     </div>
     <span
       className={`text-sm ${
         currentStep === step
-          ? "text-red-600 font-medium"
+          ? "font-medium text-[var(--ink)]"
           : currentStep > step
-          ? "text-green-600"
-          : "text-gray-500"
+          ? "text-[var(--status-ready)]"
+          : "text-[var(--muted-ink)]"
       }`}
     >
       {label}

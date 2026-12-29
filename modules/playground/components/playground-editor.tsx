@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useCallback } from "react"
 import Editor, { type Monaco } from "@monaco-editor/react"
+import { useTheme } from "next-themes"
 import { TemplateFile } from "../lib/path-to-json"
 import { configureMonaco, defaultEditorOptions, getEditorLanguage } from "../lib/editor-config"
 
@@ -35,6 +36,8 @@ export const PlaygroundEditor = ({
 }: PlaygroundEditorProps) => {
   const editorRef = useRef<any>(null)
   const monacoRef = useRef<Monaco | null>(null)
+  const { resolvedTheme } = useTheme()
+  const editorTheme = resolvedTheme === "light" ? "modern-light" : "modern-dark"
   const inlineCompletionProviderRef = useRef<any>(null)
   const currentSuggestionRef = useRef<{
     text: string
@@ -347,7 +350,7 @@ export const PlaygroundEditor = ({
       cursorSmoothCaretAnimation: "on",
     })
 
-    configureMonaco(monaco)
+    configureMonaco(monaco, editorTheme === "modern-light" ? "light" : "dark")
 
     // Keyboard shortcuts: trigger AI code completion strictly on Ctrl+Space
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
@@ -469,6 +472,12 @@ export const PlaygroundEditor = ({
     updateEditorLanguage()
   }, [activeFile])
 
+  useEffect(() => {
+    if (monacoRef.current) {
+      monacoRef.current.editor.setTheme(editorTheme)
+    }
+  }, [editorTheme])
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -484,16 +493,17 @@ export const PlaygroundEditor = ({
   }, [])
 
   return (
-    <div className="h-full relative">
+    <div className="h-full relative bg-[var(--base)]">
       {/* Error indicator */}
       {suggestionError && !suggestionLoading && (
-        <div className="absolute top-2 right-2 z-20 max-w-md bg-red-950/95 border border-red-700/70 px-3 py-1.5 rounded text-xs text-red-200 flex items-center gap-2 shadow-lg">
+        <div className="absolute top-2.5 right-3 z-20 max-w-md rounded-lg border border-[var(--brand)]/50 bg-[var(--panel)] px-3 py-1.5 text-xs text-[var(--ink)] flex items-center gap-2 shadow-lg">
+          <span className="size-2 rounded-full bg-[var(--brand)] shrink-0" />
           <span className="truncate">{suggestionError}</span>
           {onDismissSuggestionError && (
             <button
               type="button"
               onClick={onDismissSuggestionError}
-              className="text-red-300 hover:text-white font-semibold ml-1"
+              className="text-[var(--muted-ink)] hover:text-[var(--ink)] font-semibold ml-1"
               aria-label="Dismiss AI error"
             >
               ×
@@ -504,16 +514,16 @@ export const PlaygroundEditor = ({
 
       {/* Loading indicator */}
       {suggestionLoading && (
-        <div className="absolute top-2 right-2 z-10 bg-red-100 dark:bg-red-900 px-2 py-1 rounded text-xs text-red-700 dark:text-red-300 flex items-center gap-1">
-          <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+        <div className="absolute top-2.5 right-3 z-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-xs text-[var(--muted-ink)] flex items-center gap-2 shadow-sm">
+          <span className="size-2 rounded-full bg-[var(--brand)] animate-pulse" />
           AI thinking...
         </div>
       )}
 
       {/* Active suggestion indicator */}
       {currentSuggestionRef.current && !suggestionLoading && !suggestionError && (
-        <div className="absolute top-2 right-2 z-10 bg-green-100 dark:bg-green-900 px-2 py-1 rounded text-xs text-green-700 dark:text-green-300 flex items-center gap-1">
-          <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+        <div className="absolute top-2.5 right-3 z-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1 text-xs text-[var(--ink)] flex items-center gap-2 shadow-sm">
+          <span className="size-2 rounded-full bg-[var(--status-ready)]" />
           Press Tab to accept
         </div>
       )}
@@ -523,6 +533,7 @@ export const PlaygroundEditor = ({
         value={content}
         onChange={(value) => onContentChange(value || "")}
         onMount={handleEditorDidMount}
+        theme={editorTheme}
         language={activeFile ? getEditorLanguage(activeFile.fileExtension || "") : "plaintext"}
         // @ts-ignore
         options={defaultEditorOptions}

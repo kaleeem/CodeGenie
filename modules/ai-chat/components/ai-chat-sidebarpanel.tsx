@@ -17,7 +17,6 @@ import {
   RefreshCw,
   Settings,
   Zap,
-  Brain,
   Search,
   Filter,
   Download,
@@ -40,7 +39,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import "katex/dist/katex.min.css";
-import Image from "next/image";
 import { toast } from "sonner";
 
 export interface ActiveChatFileContext {
@@ -72,19 +70,27 @@ const MessageTypeIndicator: React.FC<{
   const getTypeConfig = (type?: string) => {
     switch (type) {
       case "code_review":
-        return { icon: Code, color: "text-blue-400", label: "Code Review" };
+        return { icon: Code, color: "text-[#75d7ee]", label: "Code Review" };
       case "suggestion":
         return {
           icon: Sparkles,
-          color: "text-purple-400",
+          color: "text-[#c4a6fd]",
           label: "Suggestion",
         };
       case "error_fix":
-        return { icon: RefreshCw, color: "text-red-400", label: "Error Fix" };
+        return {
+          icon: RefreshCw,
+          color: "text-[var(--brand)]",
+          label: "Error Fix",
+        };
       case "optimization":
-        return { icon: Zap, color: "text-yellow-400", label: "Optimization" };
+        return { icon: Zap, color: "text-[#ffb374]", label: "Optimization" };
       default:
-        return { icon: MessageSquare, color: "text-zinc-400", label: "Chat" };
+        return {
+          icon: MessageSquare,
+          color: "text-[var(--muted-ink)]",
+          label: "Chat",
+        };
     }
   };
 
@@ -92,16 +98,16 @@ const MessageTypeIndicator: React.FC<{
   const Icon = config.icon;
 
   return (
-    <div className="flex items-center justify-between mb-2">
-      <div className="flex items-center gap-1">
+    <div className="flex items-center justify-between mb-2 gap-4">
+      <div className="flex items-center gap-1.5">
         <Icon className={cn("h-3 w-3", config.color)} />
         <span className={cn("text-xs font-medium", config.color)}>
           {config.label}
         </span>
       </div>
-      <div className="flex items-center gap-2 text-xs text-zinc-500">
+      <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--muted-ink)]">
         {model && <span>{model}</span>}
-        {tokens && <span>{tokens} tokens</span>}
+        {tokens && <span>{tokens} tok</span>}
       </div>
     </div>
   );
@@ -268,45 +274,45 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
   return (
     <TooltipProvider>
       <>
-        {/* Backdrop */}
         <div
           className={cn(
-            "fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity duration-300",
+            "fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity duration-200",
             isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
           )}
           onClick={onClose}
         />
 
-        {/* Side Panel */}
         <div
           className={cn(
-            "fixed right-0 top-0 h-full w-full max-w-6xl bg-zinc-950 border-l border-zinc-800 z-50 flex flex-col transition-transform duration-300 ease-out shadow-2xl",
+            "fixed right-0 top-0 h-full w-full max-w-2xl bg-[var(--panel)] text-[var(--ink)] border-l border-[var(--line)] z-50 flex flex-col transition-transform duration-200 ease-out shadow-2xl",
             isOpen ? "translate-x-0" : "translate-x-full"
           )}
         >
           {/* Header */}
-          <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-sm">
-            <div className="flex items-center justify-between p-6">
+          <div className="shrink-0 border-b border-[var(--line)] bg-[var(--panel)]">
+            <div className="flex items-center justify-between px-5 py-4">
               <div className="flex items-center gap-3">
-                <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
-                  <Image src={"/logo.svg"} alt="Logo" width={28} height={28} />
-                </div>
+                <span className="grid size-9 place-items-center rounded-lg bg-[var(--ink)] text-[var(--base)]">
+                  <Sparkles className="h-4 w-4" />
+                </span>
                 <div>
-                  <h2 className="text-lg font-semibold text-zinc-100">
-                    AI Coding Assistant
+                  <h2 className="text-base font-semibold tracking-tight text-[var(--ink)]">
+                    AI help
                   </h2>
-                  <p className="text-sm text-zinc-400">
-                    {messages.length} messages
+                  <p className="text-xs text-[var(--muted-ink)]">
+                    {messages.length} message{messages.length === 1 ? "" : "s"}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      type="button"
                       variant="ghost"
-                      size="sm"
-                      className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+                      size="icon"
+                      aria-label="Chat options"
+                      className="h-8 w-8"
                     >
                       <Settings className="h-4 w-4" />
                     </Button>
@@ -329,60 +335,65 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                 </DropdownMenu>
 
                 <Button
+                  type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  aria-label="Close AI help"
                   onClick={onClose}
-                  className="h-8 w-8 p-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+                  className="h-8 w-8"
                 >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
             </div>
 
-            {/* Controls */}
+            {/* Mode & Filter Controls */}
             <Tabs
               value={chatMode}
               onValueChange={(value) => setChatMode(value as any)}
-              className="px-6"
+              className="px-5"
             >
-              <div className="flex items-center justify-between mb-3">
-                <TabsList className="grid w-full grid-cols-4 max-w-md">
-                  <TabsTrigger value="chat" className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <TabsList className="grid grid-cols-4 bg-[var(--raised)]">
+                  <TabsTrigger value="chat" className="text-xs gap-1">
                     <MessageSquare className="h-3 w-3" />
                     Chat
                   </TabsTrigger>
-                  <TabsTrigger value="review" className="flex items-center gap-1">
+                  <TabsTrigger value="review" className="text-xs gap-1">
                     <Code className="h-3 w-3" />
                     Review
                   </TabsTrigger>
-                  <TabsTrigger value="fix" className="flex items-center gap-1">
+                  <TabsTrigger value="fix" className="text-xs gap-1">
                     <RefreshCw className="h-3 w-3" />
                     Fix
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="optimize"
-                    className="flex items-center gap-1"
-                  >
+                  <TabsTrigger value="optimize" className="text-xs gap-1">
                     <Zap className="h-3 w-3" />
                     Optimize
                   </TabsTrigger>
                 </TabsList>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <div className="relative">
-                    <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-zinc-500" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--muted-ink)]" />
                     <Input
-                      placeholder="Search messages..."
+                      placeholder="Search..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-7 h-8 w-40 bg-zinc-800/50 border-zinc-700/50"
+                      className="pl-8 h-8 w-36 text-xs bg-[var(--base)] border-[var(--line)]"
                     />
                   </div>
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                        <Filter className="h-3 w-3" />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Filter messages"
+                        className="h-8 w-8"
+                      >
+                        <Filter className="h-3.5 w-3.5" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -414,21 +425,23 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
             </Tabs>
 
             {/* Active file context indicator */}
-            <div className="px-6 pb-3">
+            <div className="px-5 pb-3">
               {activeFile ? (
-                <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-950/50 border border-emerald-800/60 rounded-md px-3 py-1.5">
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    Sending active file as context:{" "}
+                <div className="flex items-center gap-2 text-xs text-[var(--ink)] bg-[var(--raised)] border border-[var(--line)] rounded-lg px-3 py-1.5">
+                  <FileCode2 className="h-3.5 w-3.5 text-[var(--status-ready)] shrink-0" />
+                  <span className="truncate">
+                    Using{" "}
                     <strong className="font-mono">{activeFile.fileName}</strong>{" "}
-                    ({activeFile.content.length.toLocaleString()} chars)
+                    <span className="text-[var(--muted-ink)]">
+                      ({activeFile.content.length.toLocaleString()} chars)
+                    </span>
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-800/40 border border-zinc-800 rounded-md px-3 py-1.5">
+                <div className="flex items-center gap-2 text-xs text-[var(--muted-ink)] bg-[var(--base)] border border-[var(--line)] rounded-lg px-3 py-1.5">
                   <FileCode2 className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    No file currently open — open a file in the editor to send it as context.
+                    No file currently open — open a file to send it as context.
                   </span>
                 </div>
               )}
@@ -436,23 +449,23 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           </div>
 
           {/* Messages Container */}
-          <div className="flex-1 overflow-y-auto bg-zinc-950">
-            <div className="p-6 space-y-6">
+          <div className="flex-1 overflow-y-auto bg-[var(--base)]">
+            <div className="p-5 space-y-5">
               {filteredMessages.length === 0 && !isLoading && (
-                <div className="text-center text-zinc-500 py-16">
-                  <div className="relative w-16 h-16 border rounded-full flex flex-col justify-center items-center mx-auto mb-4">
-                    <Brain className="h-8 w-8 text-zinc-400" />
-                  </div>
-                  <h3 className="text-xl font-semibold mb-3 text-zinc-300">
-                    AI Coding Assistant
+                <div className="text-center text-[var(--muted-ink)] py-10">
+                  <span className="grid size-12 place-items-center rounded-xl border border-[var(--line)] bg-[var(--panel)] mx-auto mb-4 text-[var(--ink)]">
+                    <Sparkles className="h-5 w-5" />
+                  </span>
+                  <h3 className="text-lg font-semibold mb-2 text-[var(--ink)]">
+                    Get unstuck with AI
                   </h3>
-                  <p className="text-zinc-400 max-w-md mx-auto leading-relaxed mb-6">
+                  <p className="text-sm text-[var(--muted-ink)] max-w-md mx-auto leading-relaxed mb-6">
                     Ask for explanations, reviews, bug fixes, or refactors.{" "}
                     {activeFile
                       ? `Your active file (${activeFile.fileName}) will be included automatically.`
                       : "Open any file to share it as context."}
                   </p>
-                  <div className="grid grid-cols-2 gap-2 max-w-lg mx-auto">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-lg mx-auto">
                     {[
                       "Explain what this file does",
                       "Review this file for bugs or edge cases",
@@ -461,8 +474,9 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                     ].map((suggestion) => (
                       <button
                         key={suggestion}
+                        type="button"
                         onClick={() => setInput(suggestion)}
-                        className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm text-zinc-300 transition-colors text-left"
+                        className="px-3 py-2.5 bg-[var(--panel)] hover:bg-[var(--raised)] border border-[var(--line)] rounded-lg text-xs text-[var(--ink)] transition-colors text-left"
                       >
                         {suggestion}
                       </button>
@@ -472,25 +486,25 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
               )}
 
               {filteredMessages.map((msg) => (
-                <div key={msg.id} className="space-y-4">
+                <div key={msg.id} className="space-y-3">
                   <div
                     className={cn(
-                      "flex items-start gap-4 group",
+                      "flex items-start gap-3 group",
                       msg.role === "user" ? "justify-end" : "justify-start"
                     )}
                   >
                     {msg.role === "assistant" && (
-                      <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
-                        <Brain className="h-5 w-5 text-zinc-400" />
+                      <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
+                        <Sparkles className="h-4 w-4" />
                       </div>
                     )}
 
                     <div
                       className={cn(
-                        "max-w-[85%] rounded-xl shadow-sm",
+                        "max-w-[85%] rounded-xl",
                         msg.role === "user"
-                          ? "bg-zinc-900/70 text-white p-4 rounded-br-md"
-                          : "bg-zinc-900/80 backdrop-blur-sm text-zinc-100 p-5 rounded-bl-md border border-zinc-800/50"
+                          ? "bg-[var(--raised)] text-[var(--ink)] border border-[var(--line)] p-3.5 rounded-br-sm"
+                          : "bg-[var(--panel)] text-[var(--ink)] p-4 rounded-bl-sm border border-[var(--line)]"
                       )}
                     >
                       {msg.role === "assistant" && (
@@ -501,7 +515,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                         />
                       )}
 
-                      <div className="prose prose-invert prose-sm max-w-none">
+                      <div className="prose prose-sm dark:prose-invert max-w-none">
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm, remarkMath]}
                           rehypePlugins={[rehypeKatex]}
@@ -510,14 +524,14 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                               const inline = !className;
                               if (inline) {
                                 return (
-                                  <code className="bg-zinc-800 px-1 py-0.5 rounded text-sm">
+                                  <code className="bg-[var(--raised)] px-1 py-0.5 rounded font-mono text-xs">
                                     {children}
                                   </code>
                                 );
                               }
                               return (
-                                <div className="bg-zinc-800 rounded-lg p-4 my-4">
-                                  <pre className="text-sm text-zinc-100 overflow-x-auto">
+                                <div className="bg-[var(--base)] border border-[var(--line)] rounded-lg p-3 my-3">
+                                  <pre className="text-xs font-mono text-[var(--ink)] overflow-x-auto">
                                     <code className={className}>
                                       {children}
                                     </code>
@@ -531,27 +545,30 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                         </ReactMarkdown>
                       </div>
 
-                      {/* Message actions */}
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-zinc-700/30">
-                        <div className="text-xs text-zinc-500">
+                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-[var(--line)]">
+                        <div className="text-[11px] text-[var(--muted-ink)]">
                           {msg.timestamp.toLocaleTimeString()}
                         </div>
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Button
+                            type="button"
                             variant="ghost"
-                            size="sm"
+                            size="icon"
+                            aria-label="Copy message"
                             onClick={() =>
                               navigator.clipboard.writeText(msg.content)
                             }
-                            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-200"
+                            className="h-6 w-6"
                           >
                             <Copy className="h-3 w-3" />
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
-                            size="sm"
+                            size="icon"
+                            aria-label="Reuse prompt"
                             onClick={() => setInput(msg.content)}
-                            className="h-6 w-6 p-0 text-zinc-400 hover:text-zinc-200"
+                            className="h-6 w-6"
                           >
                             <RefreshCw className="h-3 w-3" />
                           </Button>
@@ -560,9 +577,9 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                     </div>
 
                     {msg.role === "user" && (
-                      <Avatar className="h-9 w-9 border border-zinc-700 bg-zinc-800 shrink-0">
-                        <AvatarFallback className="bg-zinc-700 text-zinc-300">
-                          <User className="h-5 w-5" />
+                      <Avatar className="h-8 w-8 border border-[var(--line)] bg-[var(--panel)] shrink-0">
+                        <AvatarFallback className="bg-[var(--raised)] text-[var(--ink)]">
+                          <User className="h-4 w-4" />
                         </AvatarFallback>
                       </Avatar>
                     )}
@@ -571,35 +588,35 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
               ))}
 
               {isLoading && (
-                <div className="flex items-start gap-4 justify-start">
-                  <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
-                    <Brain className="h-5 w-5 text-zinc-400" />
+                <div className="flex items-start gap-3 justify-start">
+                  <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
+                    <Sparkles className="h-4 w-4" />
                   </div>
-                  <div className="bg-zinc-900/80 backdrop-blur-sm border border-zinc-800/50 p-5 rounded-xl rounded-bl-md flex items-center gap-3">
-                    <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
-                    <span className="text-sm text-zinc-300">
+                  <div className="bg-[var(--panel)] border border-[var(--line)] p-4 rounded-xl rounded-bl-sm flex items-center gap-2.5">
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)]" />
+                    <span className="text-sm text-[var(--muted-ink)]">
                       {chatMode === "review"
                         ? "Analyzing code structure and patterns..."
                         : chatMode === "fix"
                         ? "Identifying issues and solutions..."
                         : chatMode === "optimize"
                         ? "Analyzing performance bottlenecks..."
-                        : "Processing your request..."}
+                        : "Thinking..."}
                     </span>
                   </div>
                 </div>
               )}
 
               {chatError && (
-                <div className="flex items-start justify-between gap-3 bg-red-950/80 border border-red-800/70 text-red-200 rounded-lg p-4 text-sm">
+                <div className="flex items-start justify-between gap-3 bg-[var(--panel)] border border-[var(--brand)]/60 text-[var(--ink)] rounded-lg p-3.5 text-sm">
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-[var(--brand)] mt-0.5 shrink-0" />
                     <span>{chatError}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setChatError(null)}
-                    className="text-red-300 hover:text-white text-xs"
+                    className="text-[var(--muted-ink)] hover:text-[var(--ink)] text-xs font-medium"
                   >
                     Dismiss
                   </button>
@@ -613,19 +630,19 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           {/* Input Form */}
           <form
             onSubmit={handleSendMessage}
-            className="shrink-0 p-4 border-t border-zinc-800 bg-zinc-900/80 backdrop-blur-sm"
+            className="shrink-0 p-4 border-t border-[var(--line)] bg-[var(--panel)]"
           >
-            <div className="flex items-end gap-3">
+            <div className="flex items-end gap-2.5">
               <div className="flex-1 relative">
                 <Textarea
                   placeholder={
                     chatMode === "chat"
-                      ? "Ask about your open file or request code help..."
+                      ? "Ask about your open file..."
                       : chatMode === "review"
-                      ? "Describe what you'd like me to review..."
+                      ? "Describe what you'd like reviewed..."
                       : chatMode === "fix"
-                      ? "Describe the issue you're experiencing..."
-                      : "Describe what you'd like me to optimize..."
+                      ? "Describe the issue..."
+                      : "Describe what you'd like optimized..."
                   }
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -635,11 +652,11 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                     }
                   }}
                   disabled={isLoading}
-                  className="min-h-[44px] max-h-32 bg-zinc-800/50 border-zinc-700/50 text-zinc-100 placeholder-zinc-500 focus:border-blue-500 focus:ring-blue-500/20 resize-none pr-20"
+                  className="min-h-[44px] max-h-32 bg-[var(--base)] border-[var(--line)] text-[var(--ink)] placeholder:text-[var(--muted-ink)] resize-none pr-16"
                   rows={1}
                 />
-                <div className="absolute right-3 bottom-3 flex items-center gap-2">
-                  <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-xs text-zinc-500 bg-zinc-800 border border-zinc-700 rounded">
+                <div className="absolute right-3 bottom-3 flex items-center">
+                  <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[11px] font-mono text-[var(--muted-ink)] bg-[var(--raised)] border border-[var(--line)] rounded">
                     ⌘↵
                   </kbd>
                 </div>
@@ -647,7 +664,8 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
               <Button
                 type="submit"
                 disabled={isLoading || !input.trim()}
-                className="h-11 px-4 bg-blue-600 hover:bg-blue-700 text-white border-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                aria-label="Send message"
+                className="h-11 px-4"
               >
                 {isLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
