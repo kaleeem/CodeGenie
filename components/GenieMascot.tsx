@@ -311,7 +311,7 @@ export default function GenieMascot({
     torsoGeo.scale(0.95, 1.05, 0.86);
     const torsoMesh = new THREE.Mesh(torsoGeo, bodyIndigoMat);
     torsoMesh.position.y = -0.45;
-    torsoMesh.userData.interactive = 'genie';
+    torsoMesh.userData.interactive = 'genie_belly';
     genieGroup.add(torsoMesh);
 
     const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 14, 40), glowVioletMat.clone());
@@ -369,6 +369,26 @@ export default function GenieMascot({
     rightEyeHappy.position.set(0.18, -0.03, 0.01);
     rightEyeHappy.visible = false;
     eyesContainer.add(rightEyeHappy);
+
+    const angryBrowMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4e6,
+      emissive: 0xfb7185,
+      emissiveIntensity: 2.3,
+      roughness: 0.15,
+    });
+    const angryBrowGeo = new THREE.CapsuleGeometry(0.021, 0.115, 6, 12);
+
+    const leftAngryBrow = new THREE.Mesh(angryBrowGeo, angryBrowMat);
+    leftAngryBrow.position.set(-0.18, 0.135, 0.03);
+    leftAngryBrow.rotation.z = Math.PI / 2 - 0.42;
+    leftAngryBrow.visible = false;
+    eyesContainer.add(leftAngryBrow);
+
+    const rightAngryBrow = new THREE.Mesh(angryBrowGeo, angryBrowMat);
+    rightAngryBrow.position.set(0.18, 0.135, 0.03);
+    rightAngryBrow.rotation.z = -(Math.PI / 2 - 0.42);
+    rightAngryBrow.visible = false;
+    eyesContainer.add(rightAngryBrow);
 
     const turbanGroup = new THREE.Group();
     turbanGroup.position.set(0, 0.36, 0);
@@ -568,12 +588,13 @@ export default function GenieMascot({
       count = 6,
       spread = 0.035,
       upwardBias = 0.032,
-      initialScale = 0.35
+      initialScale = 0.35,
+      colorHex?: number
     ) => {
       for (let i = 0; i < count; i++) {
         const mat = new THREE.SpriteMaterial({
           map: smokeTexture,
-          color: i % 2 === 0 ? 0xa78bfa : 0x7c3aed,
+          color: colorHex ?? (i % 2 === 0 ? 0xa78bfa : 0x7c3aed),
           transparent: true,
           opacity: 0.72,
           depthWrite: false,
@@ -642,7 +663,7 @@ export default function GenieMascot({
 
     const mouse = { x: 0, y: 0 };
     const raycaster = new THREE.Raycaster();
-    let hoveredTarget: 'genie' | 'lamp' | null = null;
+    let hoveredTarget: 'genie' | 'genie_belly' | 'lamp' | null = null;
     let sleepingState = false;
     let activeAction: Exclude<GenieAction, 'sleep'> | null = null;
     let actionTimer = 0;
@@ -654,6 +675,65 @@ export default function GenieMascot({
     let hasInteracted = false;
     let upsideDownQuipShown = false;
     let upsideDownQuipTimer = 0;
+
+    type GenieLifeState = 'out' | 'sucking_in' | 'in_lamp' | 'angry_emerging';
+
+    const SUCK_DURATION = 1.25;
+    const ANGRY_DURATION = 2.8;
+    const RUB_THRESHOLD = 210;
+
+    const ANGRY_QUIPS = ['hey! I was comfy!', 'hmph! rude!!', 'five more minutes!'];
+    const GIGGLE_DURATION = 1.05;      // Short chuckle burst (seconds)
+    const GIGGLE_COOLDOWN = 1.2;       // Rest window before it can giggle again
+    const TICKLE_WINDOW = 0.55;        // Max time between zig-zag reversals (seconds)
+    const TICKLE_STROKE_MIN = 10;      // Min px per stroke before counting a direction
+    const TICKLE_REVERSALS_NEEDED = 2; // Back-and-forth reversals needed to trigger
+
+    const GIGGLE_QUIPS = ['hehe', 'easy, that tickles', 'okay okay!'];
+
+    const NORMAL_EYE_COLOR = new THREE.Color(0xa855f7);
+    const ANGRY_EYE_COLOR = new THREE.Color(0xfb7185);
+    const NORMAL_LIGHT_COLOR = new THREE.Color(0xa855f7);
+    const ANGRY_LIGHT_COLOR = new THREE.Color(0xfb7185);
+
+    let lifeState: GenieLifeState = 'out';
+    let lifeTimer = 0;
+    let lampRubEnergy = 0;
+    let lampRattleTimer = 3.2;
+    let lampKnockQuipTimer = 0;
+    const lampSuckOrigin = new THREE.Vector3();
+    let angrySteamCooldown = 0;
+    let angryQuip = ANGRY_QUIPS[0];
+
+    let giggleTimer = 0;
+    let giggleCooldown = 0;
+    let giggleAmount = 0;
+    let giggleSparkleCooldown = 0;
+    let giggleQuip = GIGGLE_QUIPS[0];
+    let tailVisibility = 1.0;
+
+    // Committed-stroke zig-zag detector (ignores jitter & single-direction sweeps)
+    let tickleReversals = 0;
+    let tickleWindowTimer = 0;
+    let strokeDx = 0;
+    let strokeDy = 0;
+    let committedDirX = 0;
+    let committedDirY = 0;
+
+    const resetTickleTracker = () => {
+      tickleReversals = 0;
+      tickleWindowTimer = 0;
+      strokeDx = 0;
+      strokeDy = 0;
+      committedDirX = 0;
+      committedDirY = 0;
+    };
+
+    const steamOrigin = new THREE.Vector3();
+    const lampSpoutPos = new THREE.Vector3();
+    const suckArcMid = new THREE.Vector3();
+    const suckVecA = new THREE.Vector3();
+    const suckVecB = new THREE.Vector3();
 
     const setBubble = (text: string | null) => {
       if (currentBubble !== text) {
@@ -673,7 +753,94 @@ export default function GenieMascot({
       rightEyeHappy.visible = happy;
     };
 
+    // Launch "Smoke-to-Genie" emergence state (only plays near page top)
+    let introElapsed = window.scrollY > 80 ? 99 : 0;
+    const INTRO_DURATION = 2.1;
+    let introComplete = introElapsed >= INTRO_DURATION;
+    let introPuffCooldown = 0;
+    let introRevealTriggered = false;
+
+    const genieSolidMats = [bodyIndigoMat, turbanMat, visorMat];
+    if (!introComplete) {
+      genieAnchor.visible = false;
+      genieSolidMats.forEach((m) => {
+        m.transparent = true;
+        m.opacity = 0;
+        m.emissive = new THREE.Color(0x7c3aed);
+        m.emissiveIntensity = 1.6;
+        m.needsUpdate = true;
+      });
+    }
+
+    const setGenieSolidOpacity = (opacity: number, emissiveGlow = 0, tintHex = 0x7c3aed) => {
+      const needsAlpha = opacity < 0.999;
+      for (const m of genieSolidMats) {
+        if (m.transparent !== needsAlpha) {
+          m.transparent = needsAlpha;
+          m.needsUpdate = true;
+        }
+        m.opacity = opacity;
+        m.emissive = m.emissive ?? new THREE.Color(tintHex);
+        if (emissiveGlow === 0) {
+          m.emissive.setHex(0x000000);
+        } else {
+          m.emissive.setHex(tintHex);
+        }
+        m.emissiveIntensity = emissiveGlow;
+      }
+    };
+
+    const sendGenieIntoLamp = () => {
+      if (lifeState !== 'out') return;
+      if (pendingClickTimer !== null) {
+        window.clearTimeout(pendingClickTimer);
+        pendingClickTimer = null;
+      }
+      introComplete = true;
+      hasInteracted = true;
+      activeAction = null;
+      sleepingState = false;
+      magicRingGroup.visible = false;
+      giggleTimer = 0;
+      giggleAmount = 0;
+      resetTickleTracker();
+      leftAngryBrow.visible = false;
+      rightAngryBrow.visible = false;
+      eyeGlowMat.emissive.copy(NORMAL_EYE_COLOR);
+      geniePointLight.color.copy(NORMAL_LIGHT_COLOR);
+      setHappyEyes(false);
+
+      lampSuckOrigin.copy(genieAnchor.position);
+      lifeState = 'sucking_in';
+      lifeTimer = 0;
+      lampRubEnergy = 0;
+
+      spawnBurst(genieAnchor.position.clone(), 12, 0xc4b5fd, 0.85);
+    };
+
+    const releaseGenieAngry = () => {
+      if (lifeState !== 'in_lamp') return;
+      hasInteracted = true;
+      angryQuip = ANGRY_QUIPS[Math.floor(Math.random() * ANGRY_QUIPS.length)];
+      lifeState = 'angry_emerging';
+      lifeTimer = 0;
+      lampRubEnergy = 0;
+      lampKnockQuipTimer = 0;
+      genieAnchor.visible = true;
+      setHappyEyes(false);
+    };
+
     const triggerAction = (action: GenieAction, markInteracted = true) => {
+      if (lifeState === 'sucking_in' || lifeState === 'angry_emerging') return;
+      if (lifeState === 'in_lamp') {
+        lampRattleTimer = 0.01;
+        return;
+      }
+
+      giggleTimer = 0;
+      giggleAmount = 0;
+      resetTickleTracker();
+
       if (markInteracted) {
         hasInteracted = true;
       }
@@ -704,32 +871,123 @@ export default function GenieMascot({
       } else if (action === 'wave') {
         setHappyEyes(true);
       } else if (action === 'lampRub') {
-        spawnBurst(lampGroup.position.clone().add(new THREE.Vector3(1.2, 0.8, 0.1)), 22, 0xc4b5fd, 1.0);
+        sendGenieIntoLamp();
       }
     };
 
     triggerActionRef.current = triggerAction;
 
-    const raycastAtClient = (clientX: number, clientY: number) => {
+    const getHitTarget = (
+      clientX: number,
+      clientY: number
+    ): 'genie' | 'genie_belly' | 'lamp' | null => {
       const ndcX = (clientX / window.innerWidth) * 2 - 1;
       const ndcY = -(clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      const hits = raycaster.intersectObjects([genieAnchor, lampGroup], true);
+
+      const targets: THREE.Object3D[] = [];
+      if (lifeState !== 'in_lamp' && genieAnchor.visible) targets.push(genieAnchor);
+      if (lampGroup.visible) targets.push(lampGroup);
+      if (targets.length === 0) return null;
+
+      const hits = raycaster.intersectObjects(targets, true);
       const hit = hits.find((h) => h.object.userData?.interactive);
-      return hit ? (hit.object.userData.interactive as 'genie' | 'lamp') : null;
+      return hit ? (hit.object.userData.interactive as 'genie' | 'genie_belly' | 'lamp') : null;
     };
+
+    let lastMoveX = 0;
+    let lastMoveY = 0;
+    let hasLastMove = false;
 
     const onMouseMove = (e: MouseEvent) => {
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
-      const nextHovered = raycastAtClient(e.clientX, e.clientY);
-      if (nextHovered === 'genie' && hoveredTarget !== 'genie' && !hasShownHoverSparkle) {
+      const dx = hasLastMove ? e.clientX - lastMoveX : 0;
+      const dy = hasLastMove ? e.clientY - lastMoveY : 0;
+      lastMoveX = e.clientX;
+      lastMoveY = e.clientY;
+      hasLastMove = true;
+
+      const nextHovered = getHitTarget(e.clientX, e.clientY);
+      if (
+        (nextHovered === 'genie' || nextHovered === 'genie_belly') &&
+        hoveredTarget !== 'genie' &&
+        hoveredTarget !== 'genie_belly' &&
+        !hasShownHoverSparkle &&
+        lifeState === 'out'
+      ) {
         hasShownHoverSparkle = true;
         spawnBurst(genieAnchor.position.clone(), 8, 0xc4b5fd, 0.55);
       }
       hoveredTarget = nextHovered;
       document.body.style.cursor = hoveredTarget ? 'pointer' : '';
+
+      if (hoveredTarget === 'lamp' && (lifeState === 'out' || lifeState === 'in_lamp')) {
+        const moveDist = Math.min(40, Math.hypot(dx, dy));
+        lampRubEnergy += moveDist;
+
+        if (moveDist > 4 && Math.random() < 0.25) {
+          lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          spawnSmokePuff(
+            lampSpoutPos,
+            1,
+            0.025,
+            0.025,
+            0.2,
+            lifeState === 'in_lamp' ? 0xfb7185 : 0xc4b5fd
+          );
+        }
+
+        if (lampRubEnergy >= RUB_THRESHOLD) {
+          if (lifeState === 'out') sendGenieIntoLamp();
+          else releaseGenieAngry();
+        }
+      }
+
+      // Trigger a subtle giggle ONLY on a real back-and-forth zig-zag over the belly
+      if (
+        hoveredTarget === 'genie_belly' &&
+        lifeState === 'out' &&
+        !sleepingState &&
+        !activeAction &&
+        giggleCooldown <= 0
+      ) {
+        strokeDx += dx;
+        strokeDy += dy;
+        const strokeDist = Math.hypot(strokeDx, strokeDy);
+
+        if (strokeDist >= TICKLE_STROKE_MIN) {
+          const dirX = strokeDx / strokeDist;
+          const dirY = strokeDy / strokeDist;
+          strokeDx = 0;
+          strokeDy = 0;
+
+          if (committedDirX !== 0 || committedDirY !== 0) {
+            const dot = dirX * committedDirX + dirY * committedDirY;
+            // Sharp direction reversal (zig-zag)
+            if (dot < -0.25) {
+              tickleReversals += 1;
+              tickleWindowTimer = TICKLE_WINDOW;
+
+              if (tickleReversals >= TICKLE_REVERSALS_NEEDED) {
+                resetTickleTracker();
+                giggleTimer = GIGGLE_DURATION;
+                giggleCooldown = GIGGLE_DURATION + GIGGLE_COOLDOWN;
+                giggleSparkleCooldown = 0.25;
+                giggleQuip = GIGGLE_QUIPS[Math.floor(Math.random() * GIGGLE_QUIPS.length)];
+              }
+            }
+          } else {
+            tickleWindowTimer = TICKLE_WINDOW;
+          }
+
+          committedDirX = dirX;
+          committedDirY = dirY;
+        }
+      } else if (hoveredTarget !== 'genie_belly') {
+        resetTickleTracker();
+      }
     };
 
     const onWindowClick = (e: MouseEvent) => {
@@ -737,21 +995,25 @@ export default function GenieMascot({
       if (targetEl?.closest('button, a, input, textarea')) return;
       if (e.detail >= 2) return;
 
-      const hit = raycastAtClient(e.clientX, e.clientY);
+      const hit = getHitTarget(e.clientX, e.clientY);
       if (!hit) return;
 
-      hasInteracted = true;
       if (hit === 'lamp') {
-        triggerAction('lampRub');
+        if (lifeState === 'out') sendGenieIntoLamp();
+        else if (lifeState === 'in_lamp') releaseGenieAngry();
         return;
       }
 
+      if (lifeState !== 'out') return;
+
+      hasInteracted = true;
       if (pendingClickTimer !== null) {
         window.clearTimeout(pendingClickTimer);
       }
       pendingClickTimer = window.setTimeout(() => {
         pendingClickTimer = null;
-        const cycle: Array<'wave' | 'flip' | 'magic'> = ['wave', 'flip', 'magic'];
+        if (lifeState !== 'out') return;
+        const cycle: Array<'wave' | 'flip' | 'magic' | 'spin'> = ['wave', 'flip', 'magic', 'spin'];
         triggerAction(cycle[clickCycle % cycle.length]);
         clickCycle++;
       }, 210);
@@ -760,9 +1022,10 @@ export default function GenieMascot({
     const onWindowDblClick = (e: MouseEvent) => {
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('button, a, input, textarea')) return;
+      if (lifeState !== 'out') return;
 
-      const hit = raycastAtClient(e.clientX, e.clientY);
-      if (hit !== 'genie') return;
+      const hit = getHitTarget(e.clientX, e.clientY);
+      if (hit !== 'genie' && hit !== 'genie_belly') return;
 
       if (pendingClickTimer !== null) {
         window.clearTimeout(pendingClickTimer);
@@ -783,25 +1046,6 @@ export default function GenieMascot({
     window.addEventListener('click', onWindowClick);
     window.addEventListener('dblclick', onWindowDblClick);
     window.addEventListener('resize', onResize);
-
-    // Launch "Smoke-to-Genie" emergence state (only plays near page top)
-    let introElapsed = window.scrollY > 80 ? 99 : 0;
-    const INTRO_DURATION = 2.1;
-    let introComplete = introElapsed >= INTRO_DURATION;
-    let introPuffCooldown = 0;
-    let introRevealTriggered = false;
-
-    const genieSolidMats = [bodyIndigoMat, turbanMat, visorMat];
-    if (!introComplete) {
-      genieAnchor.visible = false;
-      genieSolidMats.forEach((m) => {
-        m.transparent = true;
-        m.opacity = 0;
-        m.emissive = new THREE.Color(0x7c3aed);
-        m.emissiveIntensity = 1.6;
-        m.needsUpdate = true;
-      });
-    }
 
     // 10. Main 60FPS Animation Loop
     const clock = new THREE.Clock();
@@ -827,6 +1071,10 @@ export default function GenieMascot({
       const scrollVel = targetScrollP - smoothScrollP;
       const speed = Math.abs(scrollVel);
 
+      lampRubEnergy = Math.max(0, lampRubEnergy - dt * 110);
+      const isHoveringGenie = hoveredTarget === 'genie' || hoveredTarget === 'genie_belly';
+      const isRubbingNow = hoveredTarget === 'lamp' && lampRubEnergy > 14;
+
       const frustum = getFrustumSize();
       const responsiveScale = THREE.MathUtils.clamp(frustum.width / 11.2, 0.58, 1.0);
       const pose = sampleScrollPose(smoothScrollP);
@@ -834,281 +1082,550 @@ export default function GenieMascot({
       const isDetached = smoothScrollP > 0.055;
       if (isDetached !== wasDetached) {
         wasDetached = isDetached;
-        spawnBurst(genieAnchor.position.clone(), 16, 0xc4b5fd, 0.9);
+        if (lifeState === 'out') {
+          spawnBurst(genieAnchor.position.clone(), 16, 0xc4b5fd, 0.9);
+        }
       }
 
-      // Lamp tracks hero scroll
+      // Lamp Position & Travel Mode
       const worldPerPixel = frustum.height / window.innerHeight;
       const lampHomeX = 0.24 * frustum.width * (frustum.width < 8 ? 0.55 : 1.0);
       const lampHomeY = -0.27 * frustum.height + window.scrollY * worldPerPixel;
-      let lampTargetY = lampHomeY + Math.sin(t * 1.8) * 0.06;
-      let lampTargetRotZ = Math.sin(t * 1.1) * 0.03;
 
-      if (activeAction === 'lampRub') {
-        const p = Math.min(actionTimer / 1.2, 1);
-        lampTargetRotZ = Math.sin(p * Math.PI * 5) * 0.22 * (1 - p);
-        lampTargetY += Math.sin(p * Math.PI) * 0.18;
+      let lampTargetX = lampHomeX;
+      let lampTargetY = lampHomeY + Math.sin(t * 1.8) * 0.06;
+      let lampTargetZ = 0;
+      let lampTargetRotZ = Math.sin(t * 1.1) * 0.03;
+      let lampTargetRotY = 0;
+      let lampTargetScale = 0.92 * responsiveScale;
+
+      if (lifeState === 'in_lamp') {
+        const xSpread = frustum.width < 8 ? 0.65 : 1.0;
+        lampTargetX = pose.nx * frustum.width * xSpread;
+        lampTargetY = pose.ny * frustum.height + Math.sin(t * 2.2) * 0.1;
+        lampTargetZ = pose.z;
+        lampTargetRotY = pose.rotY * 0.7;
+        const velTilt = THREE.MathUtils.clamp(-scrollVel * 2.2, -0.28, 0.28);
+        lampTargetRotZ = Math.sin(pose.rotZ) * 0.22 + velTilt;
+        lampTargetScale = pose.scale * 1.05 * responsiveScale;
+
+        lampRattleTimer -= dt;
+        if (lampKnockQuipTimer > 0) lampKnockQuipTimer -= dt;
+        if (lampRattleTimer <= 0) {
+          lampRattleTimer = 4.6 + Math.random() * 2.2;
+          lampKnockQuipTimer = 1.6;
+          lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          spawnSmokePuff(lampSpoutPos, 2, 0.03, 0.035, 0.26, 0xc4b5fd);
+        }
+        if (lampKnockQuipTimer > 1.15) {
+          lampTargetRotZ += Math.sin(t * 42) * 0.16;
+          lampTargetY += Math.abs(Math.sin(t * 24)) * 0.07;
+        }
+      } else if (lifeState === 'angry_emerging') {
+        const xSpread = frustum.width < 8 ? 0.65 : 1.0;
+        lampTargetX = pose.nx * frustum.width * xSpread - 0.15;
+        lampTargetY = pose.ny * frustum.height - 0.95 * responsiveScale;
+        lampTargetZ = pose.z;
+        lampTargetScale = 0.85 * responsiveScale;
       }
 
-      lampGroup.position.set(lampHomeX, lampTargetY, 0);
-      lampGroup.rotation.z = THREE.MathUtils.lerp(lampGroup.rotation.z, lampTargetRotZ, dt * 8);
-      lampGroup.scale.setScalar(0.92 * responsiveScale);
-      lampGroup.visible = lampGroup.position.y < frustum.height * 0.85;
-      lampGroup.updateMatrixWorld(true);
+      if (isRubbingNow) {
+        lampTargetRotZ += Math.sin(t * 36) * 0.1;
+        lampTargetY += Math.sin(t * 28) * 0.03;
+      }
 
-      // Genie Scroll Position & Velocity Banking
+      const lampLambda =
+        lifeState === 'out' && smoothScrollP < 0.08 ? 18 : lifeState === 'in_lamp' ? 2.6 : 5.0;
+      lampGroup.position.x = damp(lampGroup.position.x, lampTargetX, lampLambda, dt);
+      lampGroup.position.y = damp(lampGroup.position.y, lampTargetY, lampLambda, dt);
+      lampGroup.position.z = damp(lampGroup.position.z, lampTargetZ, lampLambda, dt);
+      lampGroup.rotation.z = damp(lampGroup.rotation.z, lampTargetRotZ, 8.0, dt);
+      lampGroup.rotation.y = damp(lampGroup.rotation.y, lampTargetRotY, 4.0, dt);
+      lampGroup.scale.setScalar(damp(lampGroup.scale.x, lampTargetScale, 5.0, dt));
+
+      lampGroup.visible = lifeState !== 'out' || lampGroup.position.y < frustum.height * 0.85;
+      lampGroup.updateMatrixWorld(true);
+      lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+
+      // Genie Scroll Position & Lifecycle State Machine
       const xSpread = frustum.width < 8 ? 0.65 : 1.0;
       const targetX = pose.nx * frustum.width * xSpread;
       const targetY = pose.ny * frustum.height + (sleepingState ? -0.18 : Math.sin(t * 2.3) * 0.11);
-      const targetZ = pose.z + (hoveredTarget === 'genie' && !sleepingState ? 0.4 : 0);
+      const targetZ = pose.z + (isHoveringGenie && !sleepingState ? 0.4 : 0);
       const finalScale = pose.scale * responsiveScale;
 
+      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.5) * 0.08, 0.15);
+      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.5 + 1.2) * 0.08, 0.15);
+
       let introSmokeVisibility = 1.0;
-
-      if (!introComplete) {
-        const speedUp = targetScrollP > 0.03 ? 3.5 : 1.0;
-        introElapsed += dt * speedUp;
-        introPuffCooldown -= dt;
-
-        if (introElapsed < 0.55) {
-          const p1 = introElapsed / 0.55;
-          lampGroup.rotation.z = Math.sin(p1 * Math.PI * 6) * 0.16 * (1 - p1 * 0.3);
-          lampGroup.position.y += Math.sin(p1 * Math.PI) * 0.14;
-          lampGroup.updateMatrixWorld(true);
-          geniePointLight.intensity = 2.4 + p1 * 3.2;
-
-          const lampSpoutPos = new THREE.Vector3(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
-          genieAnchor.visible = false;
-          genieAnchor.position.copy(lampSpoutPos);
-          genieAnchor.scale.setScalar(0.01);
-          introSmokeVisibility = p1 * 0.5;
-
-          if (introPuffCooldown <= 0) {
-            introPuffCooldown = 0.055;
-            spawnSmokePuff(lampSpoutPos, 3, 0.04, 0.045, 0.32);
-          }
-        } else if (introElapsed < INTRO_DURATION) {
-          genieAnchor.visible = true;
-          const lampSpoutPos = new THREE.Vector3(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
-          const rawP = (introElapsed - 0.55) / (INTRO_DURATION - 0.55);
-          const easeOut = 1 - Math.pow(1 - rawP, 3);
-          const overshoot = rawP > 0.7 ? Math.sin(((rawP - 0.7) / 0.3) * Math.PI) * 0.06 : 0;
-
-          const heroTarget = new THREE.Vector3(targetX, targetY, targetZ);
-          const midArc = new THREE.Vector3(
-            THREE.MathUtils.lerp(lampSpoutPos.x, heroTarget.x, 0.5) + 0.45,
-            THREE.MathUtils.lerp(lampSpoutPos.y, heroTarget.y, 0.5) + 0.3,
-            0.3
-          );
-          const posA = new THREE.Vector3().lerpVectors(lampSpoutPos, midArc, easeOut);
-          const posB = new THREE.Vector3().lerpVectors(midArc, heroTarget, easeOut);
-          genieAnchor.position.lerpVectors(posA, posB, easeOut);
-
-          genieAnchor.rotation.y = THREE.MathUtils.lerp(-Math.PI * 1.5, pose.rotY, easeOut);
-          genieAnchor.rotation.z = THREE.MathUtils.lerp(0.35, pose.rotZ, easeOut);
-          genieAnchor.scale.setScalar(Math.max(0.02, finalScale * (easeOut + overshoot)));
-
-          const solidProgress = THREE.MathUtils.smoothstep(rawP, 0.18, 0.85);
-          genieSolidMats.forEach((m) => {
-            m.opacity = solidProgress;
-            m.emissiveIntensity = (1 - solidProgress) * 1.8;
-          });
-          eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.8, solidProgress);
-          introSmokeVisibility = THREE.MathUtils.lerp(0.5, 1.0, easeOut);
-
-          if (rawP < 0.78 && introPuffCooldown <= 0) {
-            introPuffCooldown = 0.06;
-            spawnSmokePuff(genieAnchor.position.clone(), 2, 0.055, 0.02, 0.55);
-          }
-
-          if (rawP >= 0.85 && !introRevealTriggered) {
-            introRevealTriggered = true;
-            spawnBurst(genieAnchor.position.clone(), 22, 0xc4b5fd, 1.0);
-            triggerAction('wave', false);
-          }
-        } else {
-          introComplete = true;
-          genieAnchor.visible = true;
-          geniePointLight.intensity = 2.4;
-          genieSolidMats.forEach((m) => {
-            m.transparent = false;
-            m.opacity = 1;
-            m.emissive.setHex(0x000000);
-            m.emissiveIntensity = 0;
-            m.needsUpdate = true;
-          });
-        }
-      }
-
-      if (introComplete) {
-        genieAnchor.position.x = damp(genieAnchor.position.x, targetX, 2.6, dt);
-        genieAnchor.position.y = damp(genieAnchor.position.y, targetY, 2.6, dt);
-        genieAnchor.position.z = damp(genieAnchor.position.z, targetZ, 2.8, dt);
-
-        const velTiltZ = THREE.MathUtils.clamp(-scrollVel * 1.8, -0.22, 0.22);
-        genieAnchor.rotation.z = damp(genieAnchor.rotation.z, pose.rotZ + velTiltZ, 2.5, dt);
-        genieAnchor.rotation.y = damp(genieAnchor.rotation.y, pose.rotY, 2.6, dt);
-
-        const dampedScale = damp(genieAnchor.scale.x, finalScale, 3.0, dt);
-        genieAnchor.scale.setScalar(dampedScale);
-      }
-
-      const curScale = genieAnchor.scale.x;
-      geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.5, 1.2));
-
-      stardustCooldown -= dt;
-      if (introComplete && speed > 0.004 && stardustCooldown <= 0) {
-        stardustCooldown = 0.045;
-        spawnBurst(genieAnchor.position.clone(), 2, 0xc4b5fd, 0.45);
-      }
-
-      const cosRoll = Math.cos(genieAnchor.rotation.z);
-      const isUpsideDown = cosRoll < -0.35;
-
-      if (!activeAction && !sleepingState) {
-        setHappyEyes(isUpsideDown || (isCtaHover && !isDetached));
-      }
-
-      if (!sleepingState && !leftEyeHappy.visible) {
-        if (!isBlinking && t > nextBlinkTime) {
-          isBlinking = true;
-          blinkProgress = 0;
-        }
-        if (isBlinking) {
-          blinkProgress += dt * 9.5;
-          const sy = 1 - Math.sin(Math.min(blinkProgress, Math.PI)) * 0.92;
-          leftEyePill.scale.y = sy;
-          rightEyePill.scale.y = sy;
-          if (blinkProgress >= Math.PI) {
-            isBlinking = false;
-            leftEyePill.scale.y = 1;
-            rightEyePill.scale.y = 1;
-            nextBlinkTime = t + 2.4 + Math.random() * 3.0;
-          }
-        }
-      }
-
-      // Ensure world matrices reflect this frame's scroll position & rotation
-      genieAnchor.updateMatrixWorld(true);
-
       let headTargetRotY = 0;
       let headTargetRotX = 0;
       let headTargetRotZ = 0;
       let eyeTargetX = 0;
       let eyeTargetY = -0.01;
+      let isUpsideDown = false;
 
-      if (sleepingState) {
-        headTargetRotY = 0;
-        headTargetRotX = 0.24;
-        eyeTargetX = 0;
-        eyeTargetY = -0.035;
-      } else if (isCtaHover && !isDetached) {
-        headTargetRotY = -0.42;
-        headTargetRotX = 0.16;
-        eyeTargetX = -0.055;
-        eyeTargetY = -0.03;
+      if (lifeState === 'sucking_in') {
+        lifeTimer += dt;
+        const p = Math.min(lifeTimer / SUCK_DURATION, 1);
+
+        if (p < 0.28) {
+          const hp = p / 0.28;
+          genieAnchor.position.set(
+            lampSuckOrigin.x + Math.sin(t * 32) * 0.04,
+            lampSuckOrigin.y + Math.sin(hp * Math.PI) * 0.26,
+            lampSuckOrigin.z
+          );
+          leftHandPos.set(-1.05, 0.42 + Math.sin(t * 28) * 0.1, 0.25);
+          rightHandPos.set(1.05, 0.42 + Math.cos(t * 28) * 0.1, 0.25);
+          leftEyePill.scale.y = 1.28;
+          rightEyePill.scale.y = 1.28;
+          tailVisibility = 1.0;
+        } else {
+          const sp = (p - 0.28) / 0.72;
+          const easeIn = sp * sp * (2.2 - 1.2 * sp);
+
+          suckArcMid.set(
+            THREE.MathUtils.lerp(lampSuckOrigin.x, lampSpoutPos.x, 0.45) + 0.5,
+            THREE.MathUtils.lerp(lampSuckOrigin.y, lampSpoutPos.y, 0.45) + 0.55,
+            0.35
+          );
+          suckVecA.lerpVectors(lampSuckOrigin, suckArcMid, easeIn);
+          suckVecB.lerpVectors(suckArcMid, lampSpoutPos, easeIn);
+          genieAnchor.position.lerpVectors(suckVecA, suckVecB, easeIn);
+
+          genieAnchor.rotation.y += dt * (4 + sp * 16);
+          genieAnchor.rotation.z = THREE.MathUtils.lerp(genieAnchor.rotation.z, 0.45, dt * 8);
+          const shrink = Math.max(0.02, finalScale * (1 - Math.pow(sp, 1.35)));
+          genieAnchor.scale.setScalar(shrink);
+
+          setGenieSolidOpacity(Math.max(0, 1 - sp * 1.1), sp * 1.8, 0x7c3aed);
+          tailVisibility = Math.max(0, 1 - sp * 1.25);
+
+          if (Math.random() < 0.45) {
+            spawnSmokePuff(genieAnchor.position.clone(), 1, 0.04, 0.015, 0.34, 0x8b5cf6);
+          }
+        }
+
+        geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.5, 1.2));
+
+        if (p >= 1) {
+          lifeState = 'in_lamp';
+          lifeTimer = 0;
+          lampRattleTimer = 3.2;
+          genieAnchor.visible = false;
+          tailVisibility = 0;
+          setGenieSolidOpacity(1, 0);
+          spawnBurst(lampSpoutPos.clone(), 18, 0xc4b5fd, 0.9);
+        }
+      } else if (lifeState === 'in_lamp') {
+        tailVisibility = 0;
+        geniePointLight.position.copy(lampGroup.position).add(new THREE.Vector3(0, 0.4, 1.1));
+      } else if (lifeState === 'angry_emerging') {
+        lifeTimer += dt;
+        const poutTarget = new THREE.Vector3(
+          pose.nx * frustum.width * xSpread,
+          pose.ny * frustum.height + Math.sin(t * 2.5) * 0.08,
+          pose.z + 0.4
+        );
+
+        const angerBlend = lifeTimer < 2.25 ? 1 : Math.max(0, 1 - (lifeTimer - 2.25) / 0.55);
+        eyeGlowMat.emissive.lerpColors(NORMAL_EYE_COLOR, ANGRY_EYE_COLOR, angerBlend);
+        geniePointLight.color.lerpColors(NORMAL_LIGHT_COLOR, ANGRY_LIGHT_COLOR, angerBlend);
+
+        if (lifeTimer < 0.35) {
+          genieAnchor.visible = false;
+          lampGroup.rotation.z += Math.sin(t * 52) * 0.18;
+          lampGroup.updateMatrixWorld(true);
+          lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          if (Math.random() < 0.5) {
+            spawnSmokePuff(lampSpoutPos, 1, 0.05, 0.055, 0.36, 0xfb7185);
+          }
+        } else if (lifeTimer < 0.9) {
+          genieAnchor.visible = true;
+          const ep = (lifeTimer - 0.35) / 0.55;
+          const easeOut = 1 - Math.pow(1 - ep, 3);
+          const elastic = ep > 0.6 ? Math.sin(((ep - 0.6) / 0.4) * Math.PI) * 0.16 : 0;
+
+          genieAnchor.position.lerpVectors(lampSpoutPos, poutTarget, easeOut);
+          genieAnchor.rotation.y = THREE.MathUtils.lerp(-Math.PI, pose.rotY, easeOut);
+          genieAnchor.rotation.z = THREE.MathUtils.lerp(0.25, 0, easeOut);
+          genieAnchor.scale.setScalar(Math.max(0.05, finalScale * (easeOut + elastic)));
+
+          setGenieSolidOpacity(Math.min(1, ep * 1.4), (1 - ep) * 1.7, 0xfb7185);
+          tailVisibility = THREE.MathUtils.smoothstep(ep, 0.1, 0.65);
+
+          leftAngryBrow.visible = true;
+          rightAngryBrow.visible = true;
+          leftEyePill.scale.y = 0.72;
+          rightEyePill.scale.y = 0.72;
+
+          if (ep < 0.25) spawnBurst(lampSpoutPos.clone(), 16, 0xfb7185, 1.15);
+        } else if (lifeTimer < ANGRY_DURATION) {
+          const ap = (lifeTimer - 0.9) / (ANGRY_DURATION - 0.9);
+          genieAnchor.position.x = damp(genieAnchor.position.x, poutTarget.x, 4.5, dt);
+          genieAnchor.position.y = damp(
+            genieAnchor.position.y,
+            poutTarget.y + Math.abs(Math.sin(t * 7)) * 0.05,
+            4.5,
+            dt
+          );
+          genieAnchor.position.z = damp(genieAnchor.position.z, poutTarget.z, 4.5, dt);
+          genieAnchor.rotation.y = damp(genieAnchor.rotation.y, 0, 5.0, dt);
+          genieAnchor.rotation.z = damp(genieAnchor.rotation.z, 0, 5.0, dt);
+          genieAnchor.scale.setScalar(
+            damp(genieAnchor.scale.x, finalScale * (1 + angerBlend * 0.06), 5.0, dt)
+          );
+
+          setGenieSolidOpacity(1, 0);
+          tailVisibility = 1.0;
+
+          leftAngryBrow.visible = angerBlend > 0.15;
+          rightAngryBrow.visible = angerBlend > 0.15;
+          leftEyePill.scale.y = damp(
+            leftEyePill.scale.y,
+            THREE.MathUtils.lerp(1, 0.72, angerBlend),
+            10,
+            dt
+          );
+          rightEyePill.scale.y = damp(
+            rightEyePill.scale.y,
+            THREE.MathUtils.lerp(1, 0.72, angerBlend),
+            10,
+            dt
+          );
+
+          leftHandPos.set(-0.74, -0.36 + Math.sin(t * 9) * 0.03, 0.34);
+          rightHandPos.set(0.74, -0.36 + Math.sin(t * 9) * 0.03, 0.34);
+          headTargetRotZ = Math.sin(t * 14) * 0.08 * angerBlend;
+
+          genieAnchor.updateMatrixWorld(true);
+          angrySteamCooldown -= dt;
+          if (ap < 0.72 && angrySteamCooldown <= 0) {
+            angrySteamCooldown = 0.28;
+            const cs = genieAnchor.scale.x;
+            headGroup.getWorldPosition(steamOrigin);
+            spawnSmokePuff(
+              steamOrigin.clone().add(new THREE.Vector3(-0.55 * cs, 0.15 * cs, 0)),
+              1,
+              0.025,
+              0.038,
+              0.22,
+              0xfb7185
+            );
+            spawnSmokePuff(
+              steamOrigin.clone().add(new THREE.Vector3(0.55 * cs, 0.15 * cs, 0)),
+              1,
+              0.025,
+              0.038,
+              0.22,
+              0xfb7185
+            );
+          }
+        } else {
+          lifeState = 'out';
+          leftAngryBrow.visible = false;
+          rightAngryBrow.visible = false;
+          leftEyePill.scale.y = 1;
+          rightEyePill.scale.y = 1;
+          eyeGlowMat.emissive.copy(NORMAL_EYE_COLOR);
+          geniePointLight.color.copy(NORMAL_LIGHT_COLOR);
+          setGenieSolidOpacity(1, 0);
+        }
+
+        geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.5, 1.2));
       } else {
-        gazeNdc.set(mouse.x, mouse.y);
-        gazeRaycaster.setFromCamera(gazeNdc, camera);
+        // Normal lifeState === 'out'
+        tailVisibility = 1.0;
 
-        const gazePlaneZ = genieAnchor.position.z + 2.4;
-        const dirZ = gazeRaycaster.ray.direction.z;
-        const tPlane =
-          Math.abs(dirZ) > 0.0001
-            ? (gazePlaneZ - gazeRaycaster.ray.origin.z) / dirZ
-            : 6.0;
+        if (!introComplete) {
+          const speedUp = targetScrollP > 0.03 ? 3.5 : 1.0;
+          introElapsed += dt * speedUp;
+          introPuffCooldown -= dt;
 
-        cursorWorldPos
-          .copy(gazeRaycaster.ray.origin)
-          .addScaledVector(gazeRaycaster.ray.direction, Math.max(0.5, tPlane));
+          if (introElapsed < 0.55) {
+            const p1 = introElapsed / 0.55;
+            lampGroup.rotation.z = Math.sin(p1 * Math.PI * 6) * 0.16 * (1 - p1 * 0.3);
+            lampGroup.position.y += Math.sin(p1 * Math.PI) * 0.14;
+            lampGroup.updateMatrixWorld(true);
+            lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+            geniePointLight.intensity = 2.4 + p1 * 3.2;
 
-        localTarget.copy(cursorWorldPos);
-        genieGroup.worldToLocal(localTarget);
+            genieAnchor.visible = false;
+            genieAnchor.position.copy(lampSpoutPos);
+            genieAnchor.scale.setScalar(0.01);
+            introSmokeVisibility = p1 * 0.5;
 
-        headToCursorLocal.copy(localTarget).sub(headGroup.position);
+            if (introPuffCooldown <= 0) {
+              introPuffCooldown = 0.055;
+              spawnSmokePuff(lampSpoutPos, 3, 0.04, 0.045, 0.32);
+            }
+          } else if (introElapsed < INTRO_DURATION) {
+            genieAnchor.visible = true;
+            const rawP = (introElapsed - 0.55) / (INTRO_DURATION - 0.55);
+            const easeOut = 1 - Math.pow(1 - rawP, 3);
+            const overshoot = rawP > 0.7 ? Math.sin(((rawP - 0.7) / 0.3) * Math.PI) * 0.06 : 0;
 
-        const safeZ = Math.max(0.85, headToCursorLocal.z);
-        const horizDist = Math.hypot(headToCursorLocal.x, safeZ);
+            const heroTarget = new THREE.Vector3(targetX, targetY, targetZ);
+            const midArc = new THREE.Vector3(
+              THREE.MathUtils.lerp(lampSpoutPos.x, heroTarget.x, 0.5) + 0.45,
+              THREE.MathUtils.lerp(lampSpoutPos.y, heroTarget.y, 0.5) + 0.3,
+              0.3
+            );
+            const posA = new THREE.Vector3().lerpVectors(lampSpoutPos, midArc, easeOut);
+            const posB = new THREE.Vector3().lerpVectors(midArc, heroTarget, easeOut);
+            genieAnchor.position.lerpVectors(posA, posB, easeOut);
 
-        const rawYaw = Math.atan2(headToCursorLocal.x, safeZ);
-        const rawPitch = -Math.atan2(headToCursorLocal.y, horizDist);
+            genieAnchor.rotation.y = THREE.MathUtils.lerp(-Math.PI * 1.5, pose.rotY, easeOut);
+            genieAnchor.rotation.z = THREE.MathUtils.lerp(0.35, pose.rotZ, easeOut);
+            genieAnchor.scale.setScalar(Math.max(0.02, finalScale * (easeOut + overshoot)));
 
-        headTargetRotY = THREE.MathUtils.clamp(rawYaw * 0.72, -0.58, 0.58);
-        headTargetRotX = THREE.MathUtils.clamp(rawPitch * 0.68, -0.36, 0.36);
+            const solidProgress = THREE.MathUtils.smoothstep(rawP, 0.18, 0.85);
+            setGenieSolidOpacity(solidProgress, (1 - solidProgress) * 1.8, 0x7c3aed);
+            eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(0.2, 2.8, solidProgress);
+            introSmokeVisibility = THREE.MathUtils.lerp(0.5, 1.0, easeOut);
 
-        const normX = THREE.MathUtils.clamp(headToCursorLocal.x / (safeZ * 1.15), -1, 1);
-        const normY = THREE.MathUtils.clamp(headToCursorLocal.y / (safeZ * 1.15), -1, 1);
-        eyeTargetX = normX * 0.072;
-        eyeTargetY = -0.01 + normY * 0.052;
-      }
+            if (rawP < 0.78 && introPuffCooldown <= 0) {
+              introPuffCooldown = 0.06;
+              spawnSmokePuff(genieAnchor.position.clone(), 2, 0.055, 0.02, 0.55);
+            }
 
-      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.5) * 0.08, 0.15);
-      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.5 + 1.2) * 0.08, 0.15);
-
-      if (isUpsideDown && !sleepingState && !activeAction) {
-        leftHandPos.set(-1.02 + Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
-        rightHandPos.set(1.02 - Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
-      } else if (isCtaHover && !isDetached && !sleepingState && !activeAction) {
-        rightHandPos.set(1.02 + Math.sin(t * 11) * 0.14, 0.25 + Math.cos(t * 11) * 0.06, 0.35);
-      }
-
-      const targetEyeEmissive = sleepingState ? 0.65 : hoveredTarget === 'genie' || isUpsideDown ? 3.3 : 2.3;
-      if (introComplete) {
-        eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(eyeGlowMat.emissiveIntensity, targetEyeEmissive, dt * 6);
-      }
-      if (sleepingState) {
-        leftEyePill.scale.y = THREE.MathUtils.lerp(leftEyePill.scale.y, 0.14, dt * 5);
-        rightEyePill.scale.y = THREE.MathUtils.lerp(rightEyePill.scale.y, 0.14, dt * 5);
-      }
-
-      // Micro-Actions
-      if (activeAction) {
-        actionTimer += dt;
-        if (activeAction === 'spin') {
-          const p = Math.min(actionTimer / 1.05, 1);
-          genieGroup.rotation.y = (1 - Math.pow(1 - p, 3)) * Math.PI * 2;
-          leftHandPos.set(-1.05, 0.15, 0.25);
-          rightHandPos.set(1.05, 0.15, 0.25);
-          if (p >= 1) {
-            activeAction = null;
-            genieGroup.rotation.y = 0;
+            if (rawP >= 0.85 && !introRevealTriggered) {
+              introRevealTriggered = true;
+              spawnBurst(genieAnchor.position.clone(), 22, 0xc4b5fd, 1.0);
+              triggerAction('wave', false);
+            }
+          } else {
+            introComplete = true;
+            genieAnchor.visible = true;
+            geniePointLight.intensity = 2.4;
+            setGenieSolidOpacity(1, 0);
           }
-        } else if (activeAction === 'flip') {
-          const p = Math.min(actionTimer / 1.15, 1);
-          const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-          genieGroup.rotation.z = ease * Math.PI * 2;
-          genieGroup.position.y = Math.sin(p * Math.PI) * 0.35;
-          leftHandPos.set(-1.05, 0.2, 0.25);
-          rightHandPos.set(1.05, 0.2, 0.25);
-          if (p >= 1) {
-            activeAction = null;
-            genieGroup.rotation.z = 0;
-            genieGroup.position.y = 0;
+        }
+
+        if (introComplete) {
+          genieAnchor.position.x = damp(genieAnchor.position.x, targetX, 2.6, dt);
+          genieAnchor.position.y = damp(genieAnchor.position.y, targetY, 2.6, dt);
+          genieAnchor.position.z = damp(genieAnchor.position.z, targetZ, 2.8, dt);
+
+          const velTiltZ = THREE.MathUtils.clamp(-scrollVel * 1.8, -0.22, 0.22);
+          genieAnchor.rotation.z = damp(genieAnchor.rotation.z, pose.rotZ + velTiltZ, 2.5, dt);
+          genieAnchor.rotation.y = damp(genieAnchor.rotation.y, pose.rotY, 2.6, dt);
+
+          const dampedScale = damp(genieAnchor.scale.x, finalScale, 3.0, dt);
+          genieAnchor.scale.setScalar(dampedScale);
+        }
+
+        geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.5, 1.2));
+
+        stardustCooldown -= dt;
+        if (introComplete && speed > 0.004 && stardustCooldown <= 0) {
+          stardustCooldown = 0.045;
+          spawnBurst(genieAnchor.position.clone(), 2, 0xc4b5fd, 0.45);
+        }
+
+        const cosRoll = Math.cos(genieAnchor.rotation.z);
+        isUpsideDown = cosRoll < -0.35;
+
+        if (!activeAction && !sleepingState && lifeState === 'out') {
+          setHappyEyes(isUpsideDown || (isCtaHover && !isDetached) || giggleAmount > 0.25);
+        }
+
+        if (!sleepingState && !leftEyeHappy.visible && giggleAmount < 0.1) {
+          if (!isBlinking && t > nextBlinkTime) {
+            isBlinking = true;
+            blinkProgress = 0;
           }
-        } else if (activeAction === 'magic') {
-          const p = Math.min(actionTimer / 2.2, 1);
-          leftHandPos.set(-1.02, 0.28 + Math.sin(t * 8) * 0.06, 0.35);
-          rightHandPos.set(1.02, 0.28 + Math.cos(t * 8) * 0.06, 0.35);
-          const ringScale = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1.0;
-          magicRingGroup.scale.setScalar(Math.max(0.001, ringScale));
-          outerRuneRing.rotation.z += dt * 1.8;
-          innerRuneRing.rotation.z -= dt * 2.6;
-          magicRingGroup.rotation.y += dt * 0.9;
-          if (p >= 1) {
-            activeAction = null;
-            magicRingGroup.visible = false;
+          if (isBlinking) {
+            blinkProgress += dt * 9.5;
+            const sy = 1 - Math.sin(Math.min(blinkProgress, Math.PI)) * 0.92;
+            leftEyePill.scale.y = sy;
+            rightEyePill.scale.y = sy;
+            if (blinkProgress >= Math.PI) {
+              isBlinking = false;
+              leftEyePill.scale.y = 1;
+              rightEyePill.scale.y = 1;
+              nextBlinkTime = t + 2.4 + Math.random() * 3.0;
+            }
           }
-        } else if (activeAction === 'wave') {
-          const p = Math.min(actionTimer / 1.4, 1);
-          rightHandPos.set(1.05 + Math.sin(t * 14) * 0.16, 0.32 + Math.cos(t * 14) * 0.06, 0.35);
-          headTargetRotZ = -0.14;
-          if (p >= 1) activeAction = null;
-        } else if (activeAction === 'lampRub') {
-          if (actionTimer >= 1.2) activeAction = null;
+        }
+
+        genieAnchor.updateMatrixWorld(true);
+
+        if (sleepingState) {
+          headTargetRotY = 0;
+          headTargetRotX = 0.24;
+          eyeTargetX = 0;
+          eyeTargetY = -0.035;
+        } else if (isCtaHover && !isDetached) {
+          headTargetRotY = -0.42;
+          headTargetRotX = 0.16;
+          eyeTargetX = -0.055;
+          eyeTargetY = -0.03;
+        } else {
+          gazeNdc.set(mouse.x, mouse.y);
+          gazeRaycaster.setFromCamera(gazeNdc, camera);
+
+          const gazePlaneZ = genieAnchor.position.z + 2.4;
+          const dirZ = gazeRaycaster.ray.direction.z;
+          const tPlane =
+            Math.abs(dirZ) > 0.0001
+              ? (gazePlaneZ - gazeRaycaster.ray.origin.z) / dirZ
+              : 6.0;
+
+          cursorWorldPos
+            .copy(gazeRaycaster.ray.origin)
+            .addScaledVector(gazeRaycaster.ray.direction, Math.max(0.5, tPlane));
+
+          localTarget.copy(cursorWorldPos);
+          genieGroup.worldToLocal(localTarget);
+
+          headToCursorLocal.copy(localTarget).sub(headGroup.position);
+
+          const safeZ = Math.max(0.85, headToCursorLocal.z);
+          const horizDist = Math.hypot(headToCursorLocal.x, safeZ);
+
+          const rawYaw = Math.atan2(headToCursorLocal.x, safeZ);
+          const rawPitch = -Math.atan2(headToCursorLocal.y, horizDist);
+
+          headTargetRotY = THREE.MathUtils.clamp(rawYaw * 0.72, -0.58, 0.58);
+          headTargetRotX = THREE.MathUtils.clamp(rawPitch * 0.68, -0.36, 0.36);
+
+          const normX = THREE.MathUtils.clamp(headToCursorLocal.x / (safeZ * 1.15), -1, 1);
+          const normY = THREE.MathUtils.clamp(headToCursorLocal.y / (safeZ * 1.15), -1, 1);
+          eyeTargetX = normX * 0.072;
+          eyeTargetY = -0.01 + normY * 0.052;
+        }
+
+        if (isUpsideDown && !sleepingState && !activeAction) {
+          leftHandPos.set(-1.02 + Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
+          rightHandPos.set(1.02 - Math.sin(t * 7) * 0.1, 0.18 + Math.cos(t * 7) * 0.08, 0.25);
+        } else if (isCtaHover && !isDetached && !sleepingState && !activeAction) {
+          rightHandPos.set(1.02 + Math.sin(t * 11) * 0.14, 0.25 + Math.cos(t * 11) * 0.06, 0.35);
+        }
+
+        const targetEyeEmissive = sleepingState
+          ? 0.65
+          : isHoveringGenie || isUpsideDown
+          ? 3.3
+          : 2.3;
+        if (introComplete) {
+          eyeGlowMat.emissiveIntensity = THREE.MathUtils.lerp(
+            eyeGlowMat.emissiveIntensity,
+            targetEyeEmissive,
+            dt * 6
+          );
+        }
+        if (sleepingState) {
+          leftEyePill.scale.y = THREE.MathUtils.lerp(leftEyePill.scale.y, 0.14, dt * 5);
+          rightEyePill.scale.y = THREE.MathUtils.lerp(rightEyePill.scale.y, 0.14, dt * 5);
+        }
+
+        if (activeAction) {
+          actionTimer += dt;
+          if (activeAction === 'spin') {
+            const p = Math.min(actionTimer / 1.05, 1);
+            genieGroup.rotation.y = (1 - Math.pow(1 - p, 3)) * Math.PI * 2;
+            leftHandPos.set(-1.05, 0.15, 0.25);
+            rightHandPos.set(1.05, 0.15, 0.25);
+            if (p >= 1) {
+              activeAction = null;
+              genieGroup.rotation.y = 0;
+            }
+          } else if (activeAction === 'flip') {
+            const p = Math.min(actionTimer / 1.15, 1);
+            const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            genieGroup.rotation.z = ease * Math.PI * 2;
+            genieGroup.position.y = Math.sin(p * Math.PI) * 0.35;
+            leftHandPos.set(-1.05, 0.2, 0.25);
+            rightHandPos.set(1.05, 0.2, 0.25);
+            if (p >= 1) {
+              activeAction = null;
+              genieGroup.rotation.z = 0;
+              genieGroup.position.y = 0;
+            }
+          } else if (activeAction === 'magic') {
+            const p = Math.min(actionTimer / 2.2, 1);
+            leftHandPos.set(-1.02, 0.28 + Math.sin(t * 8) * 0.06, 0.35);
+            rightHandPos.set(1.02, 0.28 + Math.cos(t * 8) * 0.06, 0.35);
+            const ringScale = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1.0;
+            magicRingGroup.scale.setScalar(Math.max(0.001, ringScale));
+            outerRuneRing.rotation.z += dt * 1.8;
+            innerRuneRing.rotation.z -= dt * 2.6;
+            magicRingGroup.rotation.y += dt * 0.9;
+            if (p >= 1) {
+              activeAction = null;
+              magicRingGroup.visible = false;
+            }
+          } else if (activeAction === 'wave') {
+            const p = Math.min(actionTimer / 1.4, 1);
+            rightHandPos.set(1.05 + Math.sin(t * 14) * 0.16, 0.32 + Math.cos(t * 14) * 0.06, 0.35);
+            headTargetRotZ = -0.14;
+            if (p >= 1) activeAction = null;
+          } else if (activeAction === 'lampRub') {
+            if (actionTimer >= 1.2) activeAction = null;
+          }
+        } else {
+          genieGroup.rotation.y = damp(genieGroup.rotation.y, 0, 6, dt);
+        }
+      }
+
+      const curScale = genieAnchor.scale.x;
+
+      // Decay giggle burst, cooldown, and zig-zag window
+      if (giggleTimer > 0) giggleTimer = Math.max(0, giggleTimer - dt);
+      if (giggleCooldown > 0) giggleCooldown = Math.max(0, giggleCooldown - dt);
+      if (tickleWindowTimer > 0) {
+        tickleWindowTimer -= dt;
+        if (tickleWindowTimer <= 0) resetTickleTracker();
+      }
+
+      const isGiggling =
+        giggleTimer > 0 && lifeState === 'out' && !activeAction && !sleepingState;
+      giggleAmount = damp(giggleAmount, isGiggling ? 1 : 0, isGiggling ? 10 : 7, dt);
+
+      let giggleBounceY = 0;
+      let giggleTiltZ = 0;
+
+      if (giggleAmount > 0.02 && lifeState === 'out' && !activeAction && !sleepingState) {
+        // Subtle chuckle — ~30% of the previous amplitude, zero drift
+        giggleBounceY = Math.abs(Math.sin(t * 14)) * 0.028 * giggleAmount;
+        const squish = Math.sin(t * 18) * 0.018 * giggleAmount;
+        giggleTiltZ = Math.sin(t * 13) * 0.03 * giggleAmount;
+        headTargetRotZ += Math.sin(t * 13 + 0.4) * 0.055 * giggleAmount;
+
+        genieGroup.scale.set(
+          damp(genieGroup.scale.x, 1 + squish, 14, dt),
+          damp(genieGroup.scale.y, 1 - squish, 14, dt),
+          damp(genieGroup.scale.z, 1 + squish, 14, dt)
+        );
+
+        // Softly tuck hands slightly inward (keeps belly click target clear)
+        leftHandPos.x = THREE.MathUtils.lerp(leftHandPos.x, -0.74, giggleAmount * 0.85);
+        leftHandPos.y = THREE.MathUtils.lerp(leftHandPos.y, -0.34 + Math.sin(t * 16) * 0.022, giggleAmount * 0.85);
+        leftHandPos.z = THREE.MathUtils.lerp(leftHandPos.z, 0.3, giggleAmount * 0.85);
+
+        rightHandPos.x = THREE.MathUtils.lerp(rightHandPos.x, 0.74, giggleAmount * 0.85);
+        rightHandPos.y = THREE.MathUtils.lerp(rightHandPos.y, -0.34 + Math.cos(t * 16) * 0.022, giggleAmount * 0.85);
+        rightHandPos.z = THREE.MathUtils.lerp(rightHandPos.z, 0.3, giggleAmount * 0.85);
+
+        // Rare single gentle sparkle instead of a constant stream
+        giggleSparkleCooldown -= dt;
+        if (isGiggling && giggleSparkleCooldown <= 0) {
+          giggleSparkleCooldown = 0.45;
+          torsoMesh.getWorldPosition(steamOrigin);
+          spawnBurst(steamOrigin.clone().add(new THREE.Vector3(0, 0.05, 0.46)), 1, 0xf472b6, 0.38);
         }
       } else {
-        genieGroup.position.y = THREE.MathUtils.lerp(genieGroup.position.y, 0, dt * 6);
-        genieGroup.rotation.z = THREE.MathUtils.lerp(genieGroup.rotation.z, 0, dt * 6);
+        genieGroup.scale.x = damp(genieGroup.scale.x, 1, 9, dt);
+        genieGroup.scale.y = damp(genieGroup.scale.y, 1, 9, dt);
+        genieGroup.scale.z = damp(genieGroup.scale.z, 1, 9, dt);
+      }
+
+      // Damped targets instead of += so the genie never drifts upward
+      if (!activeAction) {
+        genieGroup.position.y = damp(genieGroup.position.y, giggleBounceY, 12, dt);
+        genieGroup.rotation.z = damp(genieGroup.rotation.z, giggleTiltZ, 12, dt);
       }
 
       headGroup.rotation.y = damp(headGroup.rotation.y, headTargetRotY, 9.0, dt);
@@ -1175,7 +1692,9 @@ export default function GenieMascot({
         const s = node.baseScale * curScale * breathe * THREE.MathUtils.lerp(0.88, 1.0, attachBlend);
         node.sprite.scale.set(s, s * 1.08, 1);
 
-        node.sprite.material.opacity = node.baseOpacity * introSmokeVisibility;
+        const finalSmokeOp = node.baseOpacity * introSmokeVisibility * tailVisibility;
+        node.sprite.visible = finalSmokeOp > 0.01;
+        node.sprite.material.opacity = finalSmokeOp;
       }
 
       // Update Burst Particles
@@ -1224,29 +1743,39 @@ export default function GenieMascot({
         upsideDownQuipShown = false;
       }
 
-      if (!showHintsRef.current || !introComplete || activeAction) {
+      if (!showHintsRef.current || (!introComplete && lifeState === 'out')) {
+        setBubble(null);
+      } else if (lifeState === 'sucking_in') {
+        setBubble('wait— no no no!');
+      } else if (lifeState === 'angry_emerging') {
+        setBubble(angryQuip);
+      } else if (lifeState === 'in_lamp') {
+        if (hoveredTarget === 'lamp') setBubble('rub or click to let me out');
+        else if (lampKnockQuipTimer > 0) setBubble('knock knock...');
+        else setBubble(null);
+      } else if (activeAction) {
         setBubble(null);
       } else if (sleepingState) {
         setBubble('zZz');
-      } else if (hoveredTarget === 'genie') {
-        setBubble('click · trick   |   dbl-click · nap');
+      } else if (giggleTimer > 0) {
+        setBubble(giggleQuip);
+      } else if (isHoveringGenie) {
+        setBubble('click · trick  |  dbl-click · nap');
       } else if (hoveredTarget === 'lamp') {
-        setBubble('✦ rub the lamp');
+        setBubble('rub or click to tuck me in');
       } else if (upsideDownQuipTimer > 0) {
-        setBubble('whoa, zero gravity ✦');
+        setBubble('whoa, zero gravity');
       } else if (!hasInteracted && welcomeHintTimer > 0 && welcomeHintTimer < 3.6 && !isDetached) {
-        // Appears ~1.6s after load and fades cleanly at ~5.2s
-        setBubble('✦ click me for magic');
+        setBubble('click me for magic');
       } else {
         setBubble(null);
       }
 
       // 2. Project 3D head/lamp position into 2D viewport coordinates
       if (bubbleRef.current) {
-        if (hoveredTarget === 'lamp') {
-          headWorldPos.copy(lampGroup.position).add(new THREE.Vector3(0.4, 1.35 * lampGroup.scale.y, 0));
+        if (lifeState === 'in_lamp' || hoveredTarget === 'lamp') {
+          headWorldPos.copy(lampGroup.position).add(new THREE.Vector3(0, 1.38 * lampGroup.scale.y, 0));
         } else {
-          // Float slightly above the genie's turban (or below when upside-down)
           headGroup.getWorldPosition(headWorldPos);
           headWorldPos.y += isUpsideDown ? -1.05 * curScale : 1.05 * curScale;
         }
@@ -1294,6 +1823,8 @@ export default function GenieMascot({
         sp.sprite.material.dispose();
       }
       smokeTexture.dispose();
+      angryBrowGeo.dispose();
+      angryBrowMat.dispose();
 
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -1331,8 +1862,8 @@ export default function GenieMascot({
         }`}
       >
         <div
-          className={`max-w-[calc(100vw-24px)] whitespace-pre rounded-full border border-violet-500/25 bg-[var(--panel)]/90 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-[var(--ink)] shadow-[0_8px_28px_rgba(124,58,237,0.22)] backdrop-blur-md dark:border-violet-400/25 dark:bg-[#12101c]/80 dark:text-violet-100/95 ${
-            bubbleText === 'zZz' ? 'animate-pulse font-mono text-violet-500 dark:text-violet-300/90' : ''
+          className={`max-w-[calc(100vw-24px)] whitespace-pre rounded-full border border-zinc-300 bg-white/95 px-3.5 py-1.5 font-mono text-[11px] font-medium tracking-wide text-zinc-900 dark:border-zinc-800 dark:bg-[#111114]/95 dark:text-zinc-200 ${
+            bubbleText === 'zZz' ? 'animate-pulse text-zinc-500 dark:text-zinc-400' : ''
           }`}
         >
           {bubbleText}

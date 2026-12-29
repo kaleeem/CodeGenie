@@ -10,9 +10,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--brand)] text-white shadow-xs hover:bg-[var(--brand-hover)]",
+          "bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90",
         destructive:
-          "bg-destructive text-white shadow-xs hover:bg-[var(--brand-hover)] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+          "bg-destructive text-white hover:bg-[var(--brand-hover)] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         outline:
           "border border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] shadow-xs hover:bg-[var(--raised)]",
         secondary:
@@ -21,7 +21,7 @@ const buttonVariants = cva(
           "text-[var(--muted-ink)] hover:bg-[var(--raised)] hover:text-[var(--ink)]",
         link: "text-[var(--ink)] underline-offset-4 hover:underline",
         brand:
-          "bg-[var(--brand)] text-white shadow-xs hover:bg-[var(--brand-hover)]",
+          "bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90",
       },
       size: {
         default: "h-10 px-4 py-2 has-[>svg]:px-3.5",

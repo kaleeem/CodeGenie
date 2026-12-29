@@ -184,12 +184,17 @@ export function StarChart({
   );
 }
 
-const showcaseCode = `export default function App() {
+const showcaseCode = `import { useState } from "react";
+
+export default function Counter() {
+  const [count, setCount] = useState(0);
+
   return (
-    <main className="hero">
-      <h1>Hello, builder.</h1>
-      <p>Big ideas start with a line of code.</p>
-    </main>
+    <div className="flex items-center gap-3">
+      <button onClick={() => setCount(count - 1)}>-</button>
+      <span>{count}</span>
+      <button onClick={() => setCount(count + 1)}>+</button>
+    </div>
   );
 }`;
 
@@ -198,18 +203,18 @@ function Highlight({ children }: { children: string }) {
     <>
       {children
         .split(
-          /("[^"]*"|'[^']*'|<\/?[\w.]+|\b(?:export|default|function|return|const|className)\b)/g
+          /("[^"]*"|'[^']*'|<\/?[\w.]+|\b(?:import|from|export|default|function|const|return|useState)\b)/g
         )
         .map((part, i) => (
           <span
             key={i}
             className={
               /^['"]/.test(part)
-                ? "text-[#c4b5fd]"
+                ? "text-[#d6b37c]"
                 : /^</.test(part)
-                ? "text-[#9bc5b6]"
-                : /^(export|default|function|return|const|className)$/.test(part)
-                ? "text-[#a78bfa]"
+                ? "text-zinc-300"
+                : /^(import|from|export|default|function|const|return|useState)$/.test(part)
+                ? "text-zinc-100 font-medium"
                 : undefined
             }
           >
@@ -224,11 +229,11 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[#17161c] text-left text-[#f3eff5]"
+      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[#111114] text-left text-zinc-100 dark:border-zinc-800/80"
     >
-      <div className="flex h-12 items-center gap-3 border-b border-[var(--line)] bg-[#1c1a22] px-4">
+      <div className="flex h-12 items-center gap-3 border-b border-zinc-800/80 bg-[#0d0d10] px-4">
         <div className="flex gap-1.5">
-          {["#77707d", "#514d59", "#514d59"].map((color, i) => (
+          {["#52525b", "#3f3f46", "#3f3f46"].map((color, i) => (
             <span
               key={i}
               className="size-2 rounded-full"
@@ -236,8 +241,8 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
             />
           ))}
         </div>
-        <span className="mx-auto truncate font-mono text-xs text-[#c7c0ce]">
-          app / App.tsx
+        <span className="mx-auto truncate font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+          app / Counter.tsx
         </span>
       </div>
 
@@ -245,22 +250,22 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
         className={`grid grid-cols-1 ${
           compact
             ? "sm:grid-cols-2"
-            : "sm:grid-cols-[176px_minmax(0,1fr)_minmax(0,1fr)]"
+            : "sm:grid-cols-[176px_minmax(0,1fr)_minmax(0,0.9fr)]"
         }`}
       >
         {!compact && (
-          <div className="hidden border-r border-[var(--line)] bg-[#19171e] px-4 py-4 sm:block">
-            <div className="mb-4 px-2 text-xs font-semibold tracking-[.12em] text-[#b0a8ba]">
-              EXPLORER
+          <div className="hidden border-r border-zinc-800/80 bg-[#0e0e11] px-4 py-4 sm:block">
+            <div className="mb-3 px-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              Explorer
             </div>
-            <div className="px-2 pb-2 text-xs font-medium text-[#d9d2df]">
-              app
+            <div className="px-2 pb-2 font-mono text-[11px] text-zinc-400">
+              src
             </div>
-            {["App.tsx", "style.css", "package.json"].map((file, i) => (
+            {["Counter.tsx", "index.css", "package.json"].map((file, i) => (
               <div
                 key={file}
-                className={`flex items-center gap-2 rounded-lg px-2 py-2 font-mono text-xs ${
-                  i === 0 ? "bg-[#25232d] text-[#f3eff5]" : "text-[#b0a8ba]"
+                className={`flex items-center gap-2 rounded-md px-2 py-1.5 font-mono text-xs ${
+                  i === 0 ? "bg-zinc-900 text-zinc-100" : "text-zinc-500"
                 }`}
               >
                 <Code2 className="h-3.5 w-3.5 shrink-0" />
@@ -270,23 +275,23 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
           </div>
         )}
 
-        <div className="min-w-0 border-b border-[var(--line)] sm:border-b-0 sm:border-r">
-          <div className="flex h-10 items-center border-b border-[var(--line)] bg-[#19171e]">
-            <span className="flex h-full items-center gap-2 border-r border-[var(--line)] bg-[#1f1d27] px-4 font-mono text-xs">
-              <Code2 className="h-3.5 w-3.5" /> App.tsx
+        <div className="min-w-0 border-b border-zinc-800/80 sm:border-b-0 sm:border-r">
+          <div className="flex h-10 items-center border-b border-zinc-800/80 bg-[#0e0e11]">
+            <span className="flex h-full items-center gap-2 border-r border-zinc-800/80 bg-[#111114] px-4 font-mono text-xs text-zinc-200">
+              <Code2 className="h-3.5 w-3.5 text-zinc-400" /> Counter.tsx
             </span>
           </div>
           <pre
-            className={`overflow-x-auto font-mono leading-[1.8] text-[#d1c9da] ${
-              compact ? "px-4 py-4 text-xs" : "px-4 py-6 text-sm"
+            className={`overflow-x-auto font-mono leading-[1.75] text-zinc-400 ${
+              compact ? "px-4 py-4 text-xs" : "px-4 py-6 text-xs sm:text-[13px]"
             }`}
           >
             {showcaseCode
               .split("\n")
-              .slice(0, compact ? 8 : undefined)
+              .slice(0, compact ? 9 : undefined)
               .map((line, i) => (
                 <span key={i} className="block">
-                  <span className="mr-4 inline-block w-4 text-right text-[#7f7889]">
+                  <span className="mr-4 inline-block w-4 select-none text-right text-zinc-600">
                     {i + 1}
                   </span>
                   <Highlight>{line}</Highlight>
@@ -295,28 +300,44 @@ export function EditorMock({ compact = false }: { compact?: boolean }) {
           </pre>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex h-10 items-center gap-2 border-b border-[var(--line)] bg-[#19171e] px-4 text-xs text-[#d9d2df]">
-            <Monitor className="h-3.5 w-3.5" /> Live preview
+        <div className="flex min-w-0 flex-col">
+          <div className="flex h-10 items-center justify-between border-b border-zinc-800/80 bg-[#0e0e11] px-4">
+            <span className="inline-flex items-center gap-2 text-xs text-zinc-300">
+              <Monitor className="h-3.5 w-3.5 text-zinc-500" /> Preview
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              localhost:3000
+            </span>
           </div>
           <div
-            className={`bg-[#1a1821] ${
-              compact ? "min-h-[200px] p-6" : "min-h-[240px] p-8"
+            className={`flex flex-1 flex-col items-center justify-center bg-[#0b0b0e] ${
+              compact ? "min-h-[200px] p-6" : "min-h-[260px] p-8"
             }`}
           >
-            <div className="text-2xl font-semibold tracking-tight text-[#f7f4f8]">
-              Hello, builder.
+            <div className="w-full max-w-[240px] rounded-lg border border-zinc-800/80 bg-[#111114] p-5">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                Counter
+              </div>
+              <div className="mt-4 flex items-center justify-between">
+                <span className="inline-flex size-8 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-mono text-sm text-zinc-300">
+                  -
+                </span>
+                <span className="font-mono text-2xl font-medium text-zinc-100">
+                  0
+                </span>
+                <span className="inline-flex size-8 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900 font-mono text-sm text-zinc-300">
+                  +
+                </span>
+              </div>
             </div>
-            <p className="mt-2 text-sm text-[#bdb6c6]">
-              Big ideas start with a line of code.
-            </p>
           </div>
         </div>
       </div>
 
       {!compact && (
-        <div className="flex h-12 items-center border-t border-[var(--line)] bg-[#19171e] px-4 font-mono text-xs text-[#bdb6c6]">
-          Terminal
+        <div className="flex h-11 items-center justify-between border-t border-zinc-800/80 bg-[#0d0d10] px-4 font-mono text-[11px] text-zinc-500">
+          <span>terminal — npm run dev</span>
+          <span>ready</span>
         </div>
       )}
     </div>

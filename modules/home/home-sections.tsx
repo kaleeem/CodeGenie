@@ -1,72 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowRight, Code2, FileCode2, Monitor, Terminal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Code2, FileCode2, Monitor, Terminal } from "lucide-react";
 import {
   EditorMock,
   StarChart,
   TEMPLATE_CATALOG,
 } from "@/components/codegenie/brand";
 import type { GenieAction } from "@/components/GenieMascot";
+import TypewriterHeadline from "@/components/TypewriterHeadline";
+import ScrollReveal from "@/components/ScrollReveal";
 import { cn } from "@/lib/utils";
 
 const GenieMascot = dynamic(() => import("@/components/GenieMascot"), {
   ssr: false,
 });
 
-function FadeIn({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-
-    if (
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      typeof IntersectionObserver === "undefined"
-    ) {
-      setVisible(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.1 }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
+function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      ref={ref}
-      className={cn(
-        "transition-opacity duration-500 ease-out motion-reduce:transition-none motion-reduce:opacity-100",
-        visible ? "opacity-100" : "opacity-0",
-        className
-      )}
-    >
+    <kbd className="rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
       {children}
-    </div>
+    </kbd>
   );
 }
 
@@ -74,25 +30,24 @@ function TemplatesVisual() {
   return (
     <div
       aria-hidden="true"
-      className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 sm:grid-cols-2"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
     >
-      {TEMPLATE_CATALOG.map((template) => (
-        <div
-          key={template.id}
-          className="flex items-center gap-4 rounded-xl border border-[var(--line)] bg-[var(--base)] p-4"
-        >
-          <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-[var(--line)] bg-[var(--panel)] font-mono text-xs font-semibold text-[var(--ink)]">
-            {template.mark}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-xs font-semibold text-[var(--ink)]">
-              {template.name}
-            </div>
-            <div className="truncate text-xs text-[var(--muted-ink)]">
-              {template.detail}
+      {TEMPLATE_CATALOG.map((template, i) => (
+        <ScrollReveal key={template.id} variant="subtle" delay={i * 45}>
+          <div className="flex items-center gap-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 transition-colors hover:border-zinc-400 dark:border-zinc-800/80 dark:bg-[#111114] dark:hover:border-zinc-700">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono text-xs font-medium text-[var(--ink)] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              {template.mark}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-[var(--ink)] dark:text-zinc-100">
+                {template.name}
+              </div>
+              <div className="truncate font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                {template.detail}
+              </div>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       ))}
     </div>
   );
@@ -102,34 +57,36 @@ function WorkspaceVisual() {
   return (
     <div
       aria-hidden="true"
-      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
+      className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] dark:border-zinc-800/80 dark:bg-[#111114]"
     >
-      <div className="flex h-10 items-center justify-between border-b border-[var(--line)] bg-[var(--raised)]/60 px-4">
-        <span className="inline-flex items-center gap-2 font-mono text-xs text-[var(--ink)]">
-          <Code2 className="h-3.5 w-3.5 text-[var(--muted-ink)]" />
+      <div className="flex h-10 items-center justify-between border-b border-[var(--line)] bg-[var(--raised)]/60 px-4 dark:border-zinc-800/80 dark:bg-[#0e0e11]">
+        <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+          <Code2 className="h-3.5 w-3.5" />
           src/App.tsx
         </span>
-        <span className="inline-flex items-center gap-2 font-mono text-xs text-[var(--muted-ink)]">
+        <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
           <Monitor className="h-3.5 w-3.5" />
           localhost:3000
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2">
-        <div className="border-b border-[var(--line)] p-6 font-mono text-xs leading-relaxed text-[var(--muted-ink)] sm:border-b-0 sm:border-r">
+        <div className="border-b border-[var(--line)] p-6 font-mono text-xs leading-relaxed text-[var(--muted-ink)] dark:border-zinc-800/80 dark:text-zinc-400 sm:border-b-0 sm:border-r">
           <div>export function App() &#123;</div>
-          <div className="pl-4 text-[var(--ink)]">
-            return &lt;h1&gt;CodeGenie&lt;/h1&gt;;
+          <div className="pl-4 text-[var(--ink)] dark:text-zinc-100">
+            return &lt;main&gt;Ready&lt;/main&gt;;
           </div>
           <div>&#125;</div>
         </div>
 
-        <div className="flex flex-col justify-center bg-[var(--base)]/50 p-6 font-mono text-xs text-[var(--muted-ink)]">
-          <div className="inline-flex items-center gap-2 text-[var(--ink)]">
-            <Terminal className="h-3.5 w-3.5 text-[var(--brand)]" />
+        <div className="flex flex-col justify-center bg-[var(--base)]/60 p-6 font-mono text-xs text-zinc-500 dark:bg-[#0b0b0e]">
+          <div className="inline-flex items-center gap-2 text-[var(--ink)] dark:text-zinc-200">
+            <Terminal className="h-3.5 w-3.5 text-zinc-400" />
             <span>npm run dev</span>
           </div>
-          <div className="mt-2">ready in browser</div>
+          <div className="mt-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+            ready in browser
+          </div>
         </div>
       </div>
     </div>
@@ -140,17 +97,17 @@ function AssistantVisual() {
   return (
     <div
       aria-hidden="true"
-      className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6"
+      className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 dark:border-zinc-800/80 dark:bg-[#111114]"
     >
       <div className="flex flex-wrap gap-2">
         {["Chat", "Review", "Fix", "Optimize"].map((mode, idx) => (
           <span
             key={mode}
             className={cn(
-              "rounded-xl border px-4 py-2 text-xs font-medium",
+              "rounded-lg border px-3.5 py-1.5 text-xs font-medium",
               idx === 0
-                ? "border-[var(--brand)] bg-[var(--brand)]/10 text-[var(--ink)]"
-                : "border-[var(--line)] bg-[var(--base)] text-[var(--muted-ink)]"
+                ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950"
+                : "border-[var(--line)] bg-[var(--base)] text-[var(--muted-ink)] dark:border-zinc-800 dark:bg-[#0b0b0e] dark:text-zinc-400"
             )}
           >
             {mode}
@@ -158,13 +115,19 @@ function AssistantVisual() {
         ))}
       </div>
 
-      <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--base)] px-4 py-2 text-xs text-[var(--ink)]">
-        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand)]" />
-        <span className="truncate font-mono">Using App.tsx</span>
+      <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--base)] px-4 py-2 font-mono text-xs text-[var(--ink)] dark:border-zinc-800 dark:bg-[#0b0b0e] dark:text-zinc-200">
+        <FileCode2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+        <span className="truncate">Using App.tsx</span>
       </div>
 
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--base)] p-4 font-mono text-xs text-[var(--muted-ink)]">
-        Ctrl+Space completion · Tab to accept
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--base)] px-4 py-3 text-xs text-[var(--muted-ink)] dark:border-zinc-800 dark:bg-[#0b0b0e] dark:text-zinc-400">
+        <Kbd>Ctrl</Kbd>
+        <span>+</span>
+        <Kbd>Space</Kbd>
+        <span>completion</span>
+        <span className="text-zinc-600">·</span>
+        <Kbd>Tab</Kbd>
+        <span>to accept</span>
       </div>
     </div>
   );
@@ -186,111 +149,120 @@ export function HomeSections() {
       />
 
       <main className="relative isolate overflow-hidden bg-[var(--base)] text-[var(--ink)]">
-        {/* Very faint starfield backdrop */}
-        <StarChart className="absolute inset-x-0 top-0 -z-10 mx-auto h-[520px] w-full max-w-[1152px] opacity-80 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]" />
+        {/* Ultra-quiet monochrome starfield backdrop */}
+        <StarChart className="absolute inset-x-0 top-0 -z-10 mx-auto h-[520px] w-full max-w-[1152px] opacity-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
 
-        {/* Hero: left copy + CTA, right spacer preserving layout for the 3D Genie */}
+        {/* Hero: left copy + monochrome CTA, right spacer for the 3D Genie */}
         <section className="mx-auto max-w-[1152px] px-6 pt-16 pb-16 sm:px-8 sm:pt-24 sm:pb-24">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.18fr_0.82fr] lg:gap-16">
             <div className="min-w-0">
-              <h1 className="max-w-[560px] text-[clamp(2.5rem,5vw,4rem)] font-semibold leading-[1.04] tracking-[-.045em] text-[var(--ink)]">
-                From idea <span className="text-[var(--headline)]">to code.</span>
-              </h1>
+              <TypewriterHeadline />
 
-              <p className="mt-6 max-w-[512px] text-lg leading-relaxed text-[var(--muted-ink)]">
-                Start with a framework you love. Write, preview, and get AI help
-                without leaving your browser.
-              </p>
+              <ScrollReveal variant="subtle" delay={100}>
+                <p className="mt-6 max-w-lg text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400 sm:text-lg">
+                  Spin up React, Next.js, or Node in seconds. Edit, run your dev
+                  server, and ship from one tab.
+                </p>
+              </ScrollReveal>
 
-              <div className="mt-8">
-                <Button
-                  size="lg"
-                  asChild
-                  onMouseEnter={() => setCtaHovered(true)}
-                  onMouseLeave={() => setCtaHovered(false)}
-                  onClick={() =>
-                    setMascotAction((prev) => ({
-                      action: "magic",
-                      id: (prev?.id ?? 0) + 1,
-                    }))
-                  }
-                >
-                  <Link href="/dashboard">
-                    Start a project
-                    <ArrowRight className="h-4 w-4" />
+              <ScrollReveal variant="subtle" delay={180}>
+                <div className="mt-8">
+                  <Link
+                    href="/dashboard"
+                    onMouseEnter={() => setCtaHovered(true)}
+                    onMouseLeave={() => setCtaHovered(false)}
+                    onClick={() =>
+                      setMascotAction((prev) => ({
+                        action: "magic",
+                        id: (prev?.id ?? 0) + 1,
+                      }))
+                    }
+                    className="group inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 active:scale-[0.98] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                  >
+                    <span>Start a project</span>
+                    <span
+                      aria-hidden="true"
+                      className="transition-transform duration-150 group-hover:translate-x-0.5"
+                    >
+                      →
+                    </span>
                   </Link>
-                </Button>
-              </div>
+                </div>
+              </ScrollReveal>
             </div>
 
             <div className="h-[320px] lg:h-[420px]" aria-hidden="true" />
           </div>
         </section>
 
-      {/* Editor preview: large and calm */}
-      <section
-        aria-label="Editor preview"
-        className="mx-auto max-w-[1152px] px-6 pb-16 sm:px-8 sm:pb-24"
-      >
-        <FadeIn>
-          <EditorMock />
-        </FadeIn>
-      </section>
+        {/* Live IDE Preview Card */}
+        <section
+          aria-label="Editor preview"
+          className="mx-auto max-w-[1152px] px-6 pb-16 sm:px-8 sm:pb-24"
+        >
+          <ScrollReveal variant="up" duration={600}>
+            <EditorMock />
+          </ScrollReveal>
+        </section>
 
-      {/* Three spacious real-product rows separated by space, not boxes */}
-      <section
-        aria-label="Product capabilities"
-        className="mx-auto max-w-[1152px] px-6 pb-24 sm:px-8"
-      >
-        <div className="space-y-16 sm:space-y-24">
-          <FadeIn className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-5">
-              <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
-                Six starter stacks, ready to edit.
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)]">
-                Create React, Next.js, Vue, Angular, Express, or Hono projects
-                saved directly to your account.
-              </p>
+        {/* Three spacious real-product rows */}
+        <section
+          aria-label="Product capabilities"
+          className="mx-auto max-w-[1152px] px-6 pb-24 sm:px-8"
+        >
+          <div className="space-y-16 sm:space-y-24">
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <ScrollReveal variant="up" className="lg:col-span-5">
+                <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
+                  Six starter stacks, ready to edit.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                  Create React, Next.js, Vue, Angular, Express, or Hono projects
+                  saved directly to your account.
+                </p>
+              </ScrollReveal>
+              <ScrollReveal variant="up" delay={90} className="lg:col-span-7">
+                <TemplatesVisual />
+              </ScrollReveal>
             </div>
-            <div className="lg:col-span-7">
-              <TemplatesVisual />
-            </div>
-          </FadeIn>
 
-          <FadeIn className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:order-2 lg:col-span-5">
-              <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
-                Editor, preview, and terminal together.
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)]">
-                Edit TypeScript and JSX in Monaco while WebContainers runs your
-                dev server and terminal in the same workspace.
-              </p>
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <ScrollReveal
+                variant="up"
+                delay={90}
+                className="lg:order-2 lg:col-span-5"
+              >
+                <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
+                  Editor, preview, and terminal together.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                  Edit TypeScript and JSX in Monaco while WebContainers runs your
+                  dev server and terminal in the same workspace.
+                </p>
+              </ScrollReveal>
+              <ScrollReveal variant="up" className="lg:order-1 lg:col-span-7">
+                <WorkspaceVisual />
+              </ScrollReveal>
             </div>
-            <div className="lg:order-1 lg:col-span-7">
-              <WorkspaceVisual />
-            </div>
-          </FadeIn>
 
-          <FadeIn className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-5">
-              <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)] sm:text-[32px]">
-                AI help anchored to your open file.
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)]">
-                Trigger inline completions with Ctrl+Space or switch between
-                Chat, Review, Fix, and Optimize on the file you are editing.
-              </p>
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <ScrollReveal variant="up" className="lg:col-span-5">
+                <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
+                  Context-aware edits, right in your file.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                  Press <Kbd>Ctrl</Kbd> + <Kbd>Space</Kbd> for inline
+                  completions, or switch between Chat, Review, Fix, and Optimize
+                  on the file you are editing.
+                </p>
+              </ScrollReveal>
+              <ScrollReveal variant="up" delay={90} className="lg:col-span-7">
+                <AssistantVisual />
+              </ScrollReveal>
             </div>
-            <div className="lg:col-span-7">
-              <AssistantVisual />
-            </div>
-          </FadeIn>
-        </div>
-      </section>
+          </div>
+        </section>
       </main>
     </>
   );
 }
-
