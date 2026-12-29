@@ -314,6 +314,237 @@ export default function GenieMascot({
     torsoMesh.userData.interactive = 'genie_belly';
     genieGroup.add(torsoMesh);
 
+    // Subtle repeating diamond damask texture for silk/velvet richness
+    const createBrocadeTexture = () => {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.strokeStyle = '#c8c8c8';
+        ctx.lineWidth = 2;
+        const step = 32;
+        for (let y = 0; y <= size; y += step) {
+          for (let x = 0; x <= size; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, y - step * 0.42);
+            ctx.lineTo(x + step * 0.42, y);
+            ctx.lineTo(x, y + step * 0.42);
+            ctx.lineTo(x - step * 0.42, y);
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e6e6e6';
+            ctx.beginPath();
+            ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3.5, 1.5);
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    const isNightTheme = () => {
+      const root = document.documentElement;
+      if (root.classList.contains('light') || root.getAttribute('data-theme') === 'light') return false;
+      return root.classList.contains('dark') || root.getAttribute('data-theme') === 'dark';
+    };
+
+    const VEST_THEME = {
+      night: {
+        fabric: new THREE.Color(0xf3efe6),
+        emissive: new THREE.Color(0xe6dfd1),
+        lining: new THREE.Color(0xc9bda6),
+        gold: new THREE.Color(0xe0b85c),
+        goldEmissive: new THREE.Color(0xb88422),
+        fabricEmissiveInt: 0.14,
+        goldEmissiveInt: 0.44,
+      },
+      day: {
+        fabric: new THREE.Color(0xa61c32),
+        emissive: new THREE.Color(0x5c0d1b),
+        lining: new THREE.Color(0x590c18),
+        gold: new THREE.Color(0xf2c654),
+        goldEmissive: new THREE.Color(0xc98816),
+        fabricEmissiveInt: 0.16,
+        goldEmissiveInt: 0.36,
+      },
+    };
+
+    const vestBrocadeTex = createBrocadeTexture();
+    const startPalette = isNightTheme() ? VEST_THEME.night : VEST_THEME.day;
+    const BLACK_COLOR = new THREE.Color(0x000000);
+
+    const vestMat = new THREE.MeshPhysicalMaterial({
+      color: startPalette.fabric.clone(),
+      emissive: startPalette.emissive.clone(),
+      emissiveIntensity: startPalette.fabricEmissiveInt,
+      metalness: 0.06,
+      roughness: 0.62,
+      sheen: 0.72,
+      sheenRoughness: 0.52,
+      sheenColor: new THREE.Color(0xfff1cc),
+      bumpMap: vestBrocadeTex,
+      bumpScale: 0.008,
+    });
+
+    const vestLiningMat = new THREE.MeshStandardMaterial({
+      color: startPalette.lining.clone(),
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+      roughness: 0.78,
+      metalness: 0.04,
+      side: THREE.BackSide,
+    });
+
+    const goldTrimMat = new THREE.MeshStandardMaterial({
+      color: startPalette.gold.clone(),
+      emissive: startPalette.goldEmissive.clone(),
+      emissiveIntensity: startPalette.goldEmissiveInt,
+      metalness: 0.88,
+      roughness: 0.24,
+    });
+
+    const waistcoatGroup = new THREE.Group();
+    genieGroup.add(waistcoatGroup);
+
+    const vestGeos: THREE.BufferGeometry[] = [];
+    const vestBaseRx = 0.585 * 0.95;
+    const vestBaseRy = 0.585 * 1.05;
+    const vestBaseRz = 0.585 * 0.86;
+    const vestThetaTop = 0.62;
+    const vestThetaBottom = 1.88;
+
+    const getVestPoint = (u: number, v: number, offset = 0.009) => {
+      // Open front V-taper centered at +Z leaves genie_belly uncovered
+      const gapHalf = THREE.MathUtils.lerp(0.38, 0.64, Math.pow(v, 0.85));
+      const phiStart = Math.PI / 2 + gapHalf;
+      const phiEnd = Math.PI / 2 + Math.PI * 2 - gapHalf;
+      const phi = THREE.MathUtils.lerp(phiStart, phiEnd, u);
+
+      // Classic cropped Arabian dip at front lapels
+      const frontProx = Math.pow(Math.abs(u - 0.5) * 2, 3);
+      const theta = THREE.MathUtils.lerp(vestThetaTop, vestThetaBottom + frontProx * 0.06, v);
+
+      return new THREE.Vector3(
+        -(vestBaseRx + offset) * Math.cos(phi) * Math.sin(theta),
+        -0.45 + (vestBaseRy + offset) * Math.cos(theta),
+        (vestBaseRz + offset) * Math.sin(phi) * Math.sin(theta)
+      );
+    };
+
+    const buildVestSurfaceGeo = (offset: number, cols = 48, rows = 16) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+
+      for (let r = 0; r <= rows; r++) {
+        const v = r / rows;
+        for (let c = 0; c <= cols; c++) {
+          const u = c / cols;
+          const pt = getVestPoint(u, v, offset);
+          positions.push(pt.x, pt.y, pt.z);
+          uvs.push(u, v);
+        }
+      }
+
+      const stride = cols + 1;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const a = r * stride + c;
+          const b = a + stride;
+          const cc = a + 1;
+          const d = b + 1;
+          indices.push(a, b, cc, b, d, cc);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      vestGeos.push(geo);
+      return geo;
+    };
+
+    const addGoldTrimCurve = (points: THREE.Vector3[], radius = 0.015, segments = 36) => {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const geo = new THREE.TubeGeometry(curve, segments, radius, 8, false);
+      vestGeos.push(geo);
+      const mesh = new THREE.Mesh(geo, goldTrimMat);
+      mesh.userData.interactive = 'genie';
+      waistcoatGroup.add(mesh);
+    };
+
+    // Outer fabric shell + inner satin lining
+    const vestOuterMesh = new THREE.Mesh(buildVestSurfaceGeo(0.009), vestMat);
+    vestOuterMesh.userData.interactive = 'genie';
+    waistcoatGroup.add(vestOuterMesh);
+
+    const vestInnerMesh = new THREE.Mesh(buildVestSurfaceGeo(0.001), vestLiningMat);
+    waistcoatGroup.add(vestInnerMesh);
+
+    // Gold perimeter piping (collar, bottom hem, front lapels)
+    addGoldTrimCurve(Array.from({ length: 37 }, (_, i) => getVestPoint(i / 36, 0, 0.012)), 0.016, 44);
+    addGoldTrimCurve(Array.from({ length: 37 }, (_, i) => getVestPoint(i / 36, 1, 0.012)), 0.016, 44);
+    addGoldTrimCurve(Array.from({ length: 17 }, (_, i) => getVestPoint(0, i / 16, 0.012)), 0.015, 22);
+    addGoldTrimCurve(Array.from({ length: 17 }, (_, i) => getVestPoint(1, i / 16, 0.012)), 0.015, 22);
+
+    // Inner parallel gold braid lines along the lapels
+    addGoldTrimCurve(Array.from({ length: 17 }, (_, i) => getVestPoint(0.032, i / 16, 0.011)), 0.0065, 20);
+    addGoldTrimCurve(Array.from({ length: 17 }, (_, i) => getVestPoint(0.968, i / 16, 0.011)), 0.0065, 20);
+
+    // Gold shoulder epaulette arcs
+    addGoldTrimCurve(
+      Array.from({ length: 13 }, (_, i) => getVestPoint(THREE.MathUtils.lerp(0.14, 0.3, i / 12), 0.11, 0.012)),
+      0.01,
+      18
+    );
+    addGoldTrimCurve(
+      Array.from({ length: 13 }, (_, i) => getVestPoint(THREE.MathUtils.lerp(0.7, 0.86, i / 12), 0.11, 0.012)),
+      0.01,
+      18
+    );
+
+    // Gold toggle buttons on front lapels
+    const vestButtonGeo = new THREE.SphereGeometry(0.022, 14, 12);
+    vestGeos.push(vestButtonGeo);
+    for (const vBtn of [0.24, 0.45]) {
+      for (const uBtn of [0.026, 0.974]) {
+        const btn = new THREE.Mesh(vestButtonGeo, goldTrimMat);
+        btn.position.copy(getVestPoint(uBtn, vBtn, 0.015));
+        btn.userData.interactive = 'genie';
+        waistcoatGroup.add(btn);
+      }
+    }
+
+    // Curved gold diamond emblem on the back (visible during spins & flips)
+    const backDiamondPts = [
+      getVestPoint(0.5, 0.28, 0.012),
+      getVestPoint(0.56, 0.48, 0.012),
+      getVestPoint(0.5, 0.68, 0.012),
+      getVestPoint(0.44, 0.48, 0.012),
+      getVestPoint(0.5, 0.28, 0.012),
+    ];
+    for (let i = 0; i < 4; i++) {
+      addGoldTrimCurve([backDiamondPts[i], backDiamondPts[i + 1]], 0.0085, 8);
+    }
+    const backCenterStud = new THREE.Mesh(vestButtonGeo, goldTrimMat);
+    backCenterStud.scale.setScalar(0.95);
+    backCenterStud.position.copy(getVestPoint(0.5, 0.48, 0.014));
+    waistcoatGroup.add(backCenterStud);
+
     const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 14, 40), glowVioletMat.clone());
     neckRing.rotation.x = Math.PI / 2;
     neckRing.position.y = 0.08;
@@ -760,7 +991,7 @@ export default function GenieMascot({
     let introPuffCooldown = 0;
     let introRevealTriggered = false;
 
-    const genieSolidMats = [bodyIndigoMat, turbanMat, visorMat];
+    const genieSolidMats = [bodyIndigoMat, turbanMat, visorMat, vestMat, vestLiningMat, goldTrimMat];
     if (!introComplete) {
       genieAnchor.visible = false;
       genieSolidMats.forEach((m) => {
@@ -780,13 +1011,16 @@ export default function GenieMascot({
           m.needsUpdate = true;
         }
         m.opacity = opacity;
-        m.emissive = m.emissive ?? new THREE.Color(tintHex);
-        if (emissiveGlow === 0) {
-          m.emissive.setHex(0x000000);
-        } else {
-          m.emissive.setHex(tintHex);
+        const isVestMat = m === vestMat || m === goldTrimMat || m === vestLiningMat;
+        if (needsAlpha || !isVestMat) {
+          m.emissive = m.emissive ?? new THREE.Color(tintHex);
+          if (emissiveGlow === 0) {
+            m.emissive.setHex(0x000000);
+          } else {
+            m.emissive.setHex(tintHex);
+          }
+          m.emissiveIntensity = emissiveGlow;
         }
-        m.emissiveIntensity = emissiveGlow;
       }
     };
 
@@ -1066,6 +1300,33 @@ export default function GenieMascot({
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
       const isCtaHover = ctaHoveredRef.current;
+
+      if (introComplete && lifeState === 'out') {
+        const targetVestPalette = isNightTheme() ? VEST_THEME.night : VEST_THEME.day;
+        const vestBlend = 1 - Math.exp(-5.5 * dt);
+
+        vestMat.color.lerp(targetVestPalette.fabric, vestBlend);
+        vestMat.emissive.lerp(targetVestPalette.emissive, vestBlend);
+        vestMat.emissiveIntensity = THREE.MathUtils.lerp(
+          vestMat.emissiveIntensity,
+          targetVestPalette.fabricEmissiveInt,
+          vestBlend
+        );
+        vestLiningMat.color.lerp(targetVestPalette.lining, vestBlend);
+        vestLiningMat.emissive.lerp(BLACK_COLOR, vestBlend);
+        vestLiningMat.emissiveIntensity = THREE.MathUtils.lerp(
+          vestLiningMat.emissiveIntensity,
+          0,
+          vestBlend
+        );
+        goldTrimMat.color.lerp(targetVestPalette.gold, vestBlend);
+        goldTrimMat.emissive.lerp(targetVestPalette.goldEmissive, vestBlend);
+        goldTrimMat.emissiveIntensity = THREE.MathUtils.lerp(
+          goldTrimMat.emissiveIntensity,
+          targetVestPalette.goldEmissiveInt,
+          vestBlend
+        );
+      }
 
       smoothScrollP = damp(smoothScrollP, targetScrollP, 1.8, dt);
       const scrollVel = targetScrollP - smoothScrollP;
@@ -1825,6 +2086,11 @@ export default function GenieMascot({
       smokeTexture.dispose();
       angryBrowGeo.dispose();
       angryBrowMat.dispose();
+      vestGeos.forEach((g) => g.dispose());
+      vestBrocadeTex.dispose();
+      vestMat.dispose();
+      vestLiningMat.dispose();
+      goldTrimMat.dispose();
 
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

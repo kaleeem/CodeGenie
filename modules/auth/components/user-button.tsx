@@ -20,21 +20,24 @@ const UserButton = () => {
 
   if (!user) return null;
 
+  const initials = user.name?.trim().slice(0, 2).toUpperCase();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label="Account menu"
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel)] hover:bg-[var(--raised)] transition-colors"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-slate-950/15 transition-transform hover:scale-105 active:scale-95 dark:ring-white/15"
         >
-          <Avatar className="h-7 w-7">
+          <Avatar className="h-full w-full">
             <AvatarImage
               src={user.image ?? undefined}
               alt={user.name || "User"}
+              className="object-cover"
             />
-            <AvatarFallback className="bg-[var(--brand)] text-white text-xs">
-              <User className="h-4 w-4" />
+            <AvatarFallback className="flex h-full w-full items-center justify-center bg-slate-900 text-xs font-semibold text-white dark:bg-zinc-800 dark:text-zinc-200">
+              {initials || <User className="h-4 w-4" />}
             </AvatarFallback>
           </Avatar>
         </button>

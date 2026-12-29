@@ -52,7 +52,6 @@ import { MarkedToggleButton } from "./marked-toggle";
 import TemplateSelectionModal from "./template-selecting-modal";
 import { createPlayground } from "../actions";
 import {
-  StarChart,
   TEMPLATE_CATALOG,
   TemplateMark,
   getTemplateMeta,
@@ -212,12 +211,7 @@ export default function ProjectTable({
   };
 
   return (
-    <main className="relative isolate mx-auto max-w-[1112px] px-5 py-9 sm:px-8 sm:py-12">
-      <StarChart
-        id="workspace-sky"
-        className="absolute inset-x-0 top-0 -z-10 h-[200px] w-full opacity-35 [mask-image:linear-gradient(to_right,transparent_42%,black_83%,transparent),linear-gradient(to_bottom,black,transparent)] [mask-composite:intersect]"
-      />
-
+    <main className="relative z-10 mx-auto max-w-[1112px] px-5 py-9 sm:px-8 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-.065em] text-[var(--ink)]">
           Projects
