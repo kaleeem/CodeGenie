@@ -93,6 +93,31 @@ Visit `http://localhost:3000` in your browser.
 
 ---
 
+## ☁️ Deploying to Vercel
+
+### Required Environment Variables
+
+Set these in **Vercel Project → Settings → Environment Variables**:
+
+* `DATABASE_URL` — MongoDB Atlas connection string targeting `/codegenie` (ensure Atlas **Network Access** allows Vercel IPs / `0.0.0.0/0`)
+* `AUTH_SECRET` — NextAuth secret (`npx auth secret` or `openssl rand -base64 32`)
+* `AUTH_URL` — Your deployed site URL (e.g. `https://your-app.vercel.app`)
+* `AUTH_TRUST_HOST` — `true`
+* `AUTH_GITHUB_ID` & `AUTH_GITHUB_SECRET` — GitHub OAuth app credentials
+* `AUTH_GOOGLE_ID` & `AUTH_GOOGLE_SECRET` — Google OAuth client credentials
+* `AI_PROVIDER` — `gemini`
+* `GEMINI_API_KEY` — Google AI Studio API key
+* `GEMINI_MODEL` — `gemini-3.5-flash-lite`
+
+### OAuth Callback URLs
+
+* **GitHub OAuth App** (*Authorization callback URL*):
+  `https://<your-domain>/api/auth/callback/github`
+* **Google Cloud OAuth Client** (*Authorized redirect URI*):
+  `https://<your-domain>/api/auth/callback/google`
+
+---
+
 ## 🎯 Keyboard Shortcuts
 
 * `Ctrl + Space`: Trigger AI code completion
