@@ -155,14 +155,15 @@ export const configureMonaco = (monaco: Monaco, theme: "dark" | "light" = "dark"
   // Set the active theme
   monaco.editor.setTheme(theme === "light" ? "modern-light" : "modern-dark");
   
-  // Configure additional editor settings
+  // Keep syntax validation enabled while disabling cross-file semantic errors
+  // since project node_modules types are installed inside WebContainers, not Monaco.
   monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-    noSemanticValidation: false,
+    noSemanticValidation: true,
     noSyntaxValidation: false,
   });
-  
+
   monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
-    noSemanticValidation: false,
+    noSemanticValidation: true,
     noSyntaxValidation: false,
   });
 

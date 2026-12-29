@@ -50,25 +50,29 @@ interface FileExplorerState {
   handleDeleteFile: (
     file: TemplateFile, 
     parentPath: string, 
-    saveTemplateData: (data: TemplateFolder) => Promise<void>
+    saveTemplateData: (data: TemplateFolder) => Promise<void>,
+    instance?: any
   ) => Promise<void>;
   handleDeleteFolder: (
     folder: TemplateFolder,
     parentPath: string,
-    saveTemplateData: (data: TemplateFolder) => Promise<void>
+    saveTemplateData: (data: TemplateFolder) => Promise<void>,
+    instance?: any
   ) => Promise<void>;
   handleRenameFile: (
     file: TemplateFile,
     newFilename: string,
     newExtension: string,
     parentPath: string,
-    saveTemplateData: (data: TemplateFolder) => Promise<void>
+    saveTemplateData: (data: TemplateFolder) => Promise<void>,
+    instance?: any
   ) => Promise<void>;
   handleRenameFolder: (
     folder: TemplateFolder,
     newFolderName: string,
     parentPath: string,
-    saveTemplateData: (data: TemplateFolder) => Promise<void>
+    saveTemplateData: (data: TemplateFolder) => Promise<void>,
+    instance?: any
   ) => Promise<void>;
   
   updateFileContent: (fileId: string, content: string) => void;
@@ -228,7 +232,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     }
   },
 
-    handleDeleteFile: async (file, parentPath, saveTemplateData) => {
+    handleDeleteFile: async (file, parentPath, saveTemplateData, instance) => {
     const { templateData, openFiles } = get();
     if (!templateData) return;
 
@@ -266,16 +270,18 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
 
       set({ templateData: updatedTemplateData });
 
-      // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
-      toast.success(`Deleted file: ${file.filename}.${file.fileExtension}`);
+      if (instance?.fs) {
+        await instance.fs.rm(fileId, { force: true }).catch(() => undefined);
+      }
+      toast.success(`Deleted file: ${fileId}`);
     } catch (error) {
       console.error("Error deleting file:", error);
       toast.error("Failed to delete file");
     }
   },
 
-    handleDeleteFolder: async (folder, parentPath, saveTemplateData) => {
+    handleDeleteFolder: async (folder, parentPath, saveTemplateData, instance) => {
     const { templateData } = get();
     if (!templateData) return;
 
@@ -313,12 +319,17 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         });
       };
       
-      closeFilesInFolder(folder, parentPath ? `${parentPath}/${folder.folderName}` : folder.folderName);
+      const folderPath = parentPath ? `${parentPath}/${folder.folderName}` : folder.folderName;
+      closeFilesInFolder(folder, folderPath);
 
       set({ templateData: updatedTemplateData });
 
-      // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
+      if (instance?.fs) {
+        await instance.fs
+          .rm(folderPath, { recursive: true, force: true })
+          .catch(() => undefined);
+      }
       toast.success(`Deleted folder: ${folder.folderName}`);
     } catch (error) {
       console.error("Error deleting folder:", error);
@@ -331,7 +342,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     newFilename,
     newExtension,
     parentPath,
-    saveTemplateData
+    saveTemplateData,
+    instance
   ) => {
     const { templateData, openFiles, activeFileId } = get();
     if (!templateData) return;
@@ -390,9 +402,11 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
           activeFileId: activeFileId === oldFileId ? newFileId : activeFileId,
         });
 
-        // Use the passed saveTemplateData function
         await saveTemplateData(updatedTemplateData);
-        toast.success(`Renamed file to: ${newFilename}.${newExtension}`);
+        if (instance?.fs && oldFileId !== newFileId) {
+          await instance.fs.rename(oldFileId, newFileId).catch(() => undefined);
+        }
+        toast.success(`Renamed file to: ${newFileId}`);
       }
     } catch (error) {
       console.error("Error renaming file:", error);
@@ -401,7 +415,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   },
 
   
-  handleRenameFolder: async (folder, newFolderName, parentPath, saveTemplateData) => {
+  handleRenameFolder: async (folder, newFolderName, parentPath, saveTemplateData, instance) => {
     const { templateData } = get();
     if (!templateData) return;
 
@@ -433,12 +447,14 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         currentFolder.items[folderIndex] = updatedFolder;
 
         const cleanParent = parentPath.replace(/^\/+|\/+$/g, "");
-        const oldPrefix = cleanParent
-          ? `${cleanParent}/${folder.folderName}/`
-          : `${folder.folderName}/`;
-        const newPrefix = cleanParent
-          ? `${cleanParent}/${newFolderName}/`
-          : `${newFolderName}/`;
+        const oldFolderPath = cleanParent
+          ? `${cleanParent}/${folder.folderName}`
+          : folder.folderName;
+        const newFolderPath = cleanParent
+          ? `${cleanParent}/${newFolderName}`
+          : newFolderName;
+        const oldPrefix = `${oldFolderPath}/`;
+        const newPrefix = `${newFolderPath}/`;
 
         const { openFiles, activeFileId } = get();
         const updatedOpenFiles = openFiles.map((f) =>
@@ -457,8 +473,12 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
           activeFileId: updatedActiveFileId,
         });
 
-        // Use the passed saveTemplateData function
         await saveTemplateData(updatedTemplateData);
+        if (instance?.fs && oldFolderPath !== newFolderPath) {
+          await instance.fs
+            .rename(oldFolderPath, newFolderPath)
+            .catch(() => undefined);
+        }
         toast.success(`Renamed folder to: ${newFolderName}`);
       }
     } catch (error) {

@@ -126,16 +126,16 @@ const MainPlaygroundPage = () => {
 
   const wrappedHandleDeleteFile = useCallback(
     (file: TemplateFile, parentPath: string) => {
-      return handleDeleteFile(file, parentPath, saveTemplateData);
+      return handleDeleteFile(file, parentPath, saveTemplateData, instance);
     },
-    [handleDeleteFile, saveTemplateData]
+    [handleDeleteFile, saveTemplateData, instance]
   );
 
   const wrappedHandleDeleteFolder = useCallback(
     (folder: TemplateFolder, parentPath: string) => {
-      return handleDeleteFolder(folder, parentPath, saveTemplateData);
+      return handleDeleteFolder(folder, parentPath, saveTemplateData, instance);
     },
-    [handleDeleteFolder, saveTemplateData]
+    [handleDeleteFolder, saveTemplateData, instance]
   );
 
   const wrappedHandleRenameFile = useCallback(
@@ -150,10 +150,11 @@ const MainPlaygroundPage = () => {
         newFilename,
         newExtension,
         parentPath,
-        saveTemplateData
+        saveTemplateData,
+        instance
       );
     },
-    [handleRenameFile, saveTemplateData]
+    [handleRenameFile, saveTemplateData, instance]
   );
 
   const wrappedHandleRenameFolder = useCallback(
@@ -162,10 +163,11 @@ const MainPlaygroundPage = () => {
         folder,
         newFolderName,
         parentPath,
-        saveTemplateData
+        saveTemplateData,
+        instance
       );
     },
-    [handleRenameFolder, saveTemplateData]
+    [handleRenameFolder, saveTemplateData, instance]
   );
 
   const activeFile = openFiles.find((file) => file.id === activeFileId);

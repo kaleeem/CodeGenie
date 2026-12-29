@@ -1,17 +1,13 @@
-import {
-  readTemplateStructureFromJson,
-  saveTemplateStructureToJson,
-} from "@/modules/playground/lib/path-to-json";
+import { scanTemplateDirectory } from "@/modules/playground/lib/path-to-json";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { templatePaths } from "@/lib/template";
 import path from "path";
-import fs from "fs/promises";
 import { NextRequest } from "next/server";
 
 function validateJsonStructure(data: unknown): boolean {
   try {
-    JSON.parse(JSON.stringify(data)); // Ensures it's serializable
+    JSON.parse(JSON.stringify(data));
     return true;
   } catch (error) {
     console.error("Invalid JSON structure:", error);
@@ -20,7 +16,7 @@ function validateJsonStructure(data: unknown): boolean {
 }
 
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
@@ -29,7 +25,6 @@ export async function GET(
   }
 
   const { id } = await params;
-
   if (!id) {
     return Response.json({ error: "Missing playground ID" }, { status: 400 });
   }
@@ -45,35 +40,28 @@ export async function GET(
   if (playground.userId !== session.user.id) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
-  
-  const templateKey = playground.template as keyof typeof templatePaths;
-  const templatePath = templatePaths[templateKey]
 
-    if (!templatePath) {
+  const templateKey = playground.template as keyof typeof templatePaths;
+  const templatePath = templatePaths[templateKey];
+
+  if (!templatePath) {
     return Response.json({ error: "Invalid template" }, { status: 404 });
   }
 
   try {
-    const inputPath = path.join(process.cwd() , templatePath);
-    const outputFile = path.join("/tmp", `${templateKey}.json`);
+    const inputPath = path.join(process.cwd(), templatePath);
+    const result = await scanTemplateDirectory(inputPath);
 
-    await saveTemplateStructureToJson(inputPath , outputFile);
-    const result = await readTemplateStructureFromJson(outputFile);
-
-
-    // Validate the JSON structure before saving
     if (!validateJsonStructure(result.items)) {
       return Response.json({ error: "Invalid JSON structure" }, { status: 500 });
     }
 
-    await fs.unlink(outputFile)
-
-
-      return Response.json({ success: true, templateJson: result }, { status: 200 });
+    return Response.json({ success: true, templateJson: result }, { status: 200 });
   } catch (error) {
-      console.error("Error generating template JSON:", error);
-    return Response.json({ error: "Failed to generate template" }, { status: 500 });
+    console.error("Error generating template JSON:", error);
+    return Response.json(
+      { error: "Failed to generate template" },
+      { status: 500 }
+    );
   }
-
-
 }
