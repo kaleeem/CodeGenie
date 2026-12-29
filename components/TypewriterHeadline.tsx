@@ -60,12 +60,12 @@ export default function TypewriterHeadline() {
 
   return (
     <h1 className="min-h-[2.2em] lg:min-h-[1.12em] text-5xl sm:text-6xl lg:text-[62px] font-bold tracking-[-0.035em] leading-[1.06] lg:whitespace-nowrap">
-      <span className="text-[var(--ink)] dark:text-zinc-100">{visiblePrimary}</span>
-      <span className="whitespace-nowrap text-[var(--headline)] dark:text-zinc-400">
+      <span className="text-zinc-950 dark:text-zinc-100">{visiblePrimary}</span>
+      <span className="whitespace-nowrap text-zinc-800 dark:text-zinc-400">
         {visibleSecondary}
         <span
           aria-hidden="true"
-          className="ml-1.5 inline-block h-[0.78em] w-[2.5px] translate-y-[0.06em] align-baseline bg-zinc-900 animate-terminal-cursor dark:bg-zinc-200"
+          className="ml-1.5 inline-block h-[0.78em] w-[2.5px] translate-y-[0.06em] align-baseline bg-zinc-950 animate-terminal-cursor dark:bg-zinc-200"
         />
       </span>
     </h1>

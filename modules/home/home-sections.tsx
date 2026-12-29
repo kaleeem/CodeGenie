@@ -6,7 +6,6 @@ import Link from "next/link";
 import { Code2, FileCode2, Monitor, Terminal } from "lucide-react";
 import {
   EditorMock,
-  StarChart,
   TEMPLATE_CATALOG,
 } from "@/components/codegenie/brand";
 import type { GenieAction } from "@/components/GenieMascot";
@@ -148,10 +147,7 @@ export function HomeSections() {
         showControls={true}
       />
 
-      <main className="relative isolate overflow-hidden bg-[var(--base)] text-[var(--ink)]">
-        {/* Ultra-quiet monochrome starfield backdrop */}
-        <StarChart className="absolute inset-x-0 top-0 -z-10 mx-auto h-[520px] w-full max-w-[1152px] opacity-40 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
-
+      <main className="relative z-10 overflow-hidden bg-transparent text-[var(--ink)]">
         {/* Hero: left copy + monochrome CTA, right spacer for the 3D Genie */}
         <section className="mx-auto max-w-[1152px] px-6 pt-16 pb-16 sm:px-8 sm:pt-24 sm:pb-24">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.18fr_0.82fr] lg:gap-16">
@@ -159,7 +155,7 @@ export function HomeSections() {
               <TypewriterHeadline />
 
               <ScrollReveal variant="subtle" delay={100}>
-                <p className="mt-6 max-w-lg text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400 sm:text-lg">
+                <p className="mt-6 max-w-lg text-base leading-relaxed text-zinc-800 dark:text-zinc-400 sm:text-lg">
                   Spin up React, Next.js, or Node in seconds. Edit, run your dev
                   server, and ship from one tab.
                 </p>
@@ -216,7 +212,7 @@ export function HomeSections() {
                 <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
                   Six starter stacks, ready to edit.
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                <p className="mt-4 text-base leading-relaxed text-zinc-800 dark:text-zinc-400">
                   Create React, Next.js, Vue, Angular, Express, or Hono projects
                   saved directly to your account.
                 </p>
@@ -235,7 +231,7 @@ export function HomeSections() {
                 <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
                   Editor, preview, and terminal together.
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                <p className="mt-4 text-base leading-relaxed text-zinc-800 dark:text-zinc-400">
                   Edit TypeScript and JSX in Monaco while WebContainers runs your
                   dev server and terminal in the same workspace.
                 </p>
@@ -250,7 +246,7 @@ export function HomeSections() {
                 <h2 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--ink)] dark:text-zinc-100 sm:text-4xl">
                   Context-aware edits, right in your file.
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-[var(--muted-ink)] dark:text-zinc-400">
+                <p className="mt-4 text-base leading-relaxed text-zinc-800 dark:text-zinc-400">
                   Press <Kbd>Ctrl</Kbd> + <Kbd>Space</Kbd> for inline
                   completions, or switch between Chat, Review, Fix, and Optimize
                   on the file you are editing.

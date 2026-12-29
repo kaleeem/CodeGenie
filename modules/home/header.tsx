@@ -19,7 +19,7 @@ export function Header() {
   const isSignIn = pathname.startsWith("/auth/sign-in");
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--base)]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--base)]/95 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-[1152px] items-center justify-between gap-4 px-6 sm:px-8">
         <BrandLink href="/" />
 
