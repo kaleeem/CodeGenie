@@ -1,71 +1,82 @@
-
 import React from "react";
+import Link from "next/link";
+import { ArrowLeft, Github } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Chrome, Github } from "lucide-react";
+import { EditorMock, StarChart } from "@/components/codegenie/brand";
 import { signIn } from "@/auth";
 
-async function handleGoogleSignIn(){
-"use server"
-await signIn("google")
+async function handleGoogleSignIn() {
+  "use server";
+  await signIn("google");
 }
 
-async function handleGithubSignIn(){
-"use server"
-await signIn("github")
+async function handleGithubSignIn() {
+  "use server";
+  await signIn("github");
 }
 
 const SignInFormClient = () => {
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl font-bold text-center">
-          Sign In
-        </CardTitle>
-        <CardDescription className="text-center">
-          Choose your preferred sign-in method
-        </CardDescription>
-      </CardHeader>
+    <main className="mx-auto grid min-h-[calc(100svh-73px)] max-w-[1170px] items-center gap-10 px-5 py-8 sm:px-8 lg:grid-cols-[.8fr_1fr] lg:gap-16">
+      <section className="mx-auto w-full max-w-[380px]">
+        <Button variant="ghost" asChild className="-ml-3 px-3">
+          <Link href="/">
+            <ArrowLeft className="h-4 w-4" />
+            Back to home
+          </Link>
+        </Button>
 
-      <CardContent className="grid gap-4">
-        <form action={handleGoogleSignIn}>
-          <Button type="submit" variant={"outline"} className="w-full">
-            <Chrome className="mr-2 h-4 w-4" />
-            <span>Sign in with google</span>
-          </Button>
-        </form>
-        <form action={handleGithubSignIn}>
-          <Button type="submit" variant={"outline"} className="w-full">
-            <Github className="mr-2 h-4 w-4" />
-            <span>Sign in with github</span>
-          </Button>
-        </form>
-      </CardContent>
-
-      <CardFooter>
-        <p className="text-sm text-center text-gray-500 dark:text-gray-400 w-full">
-          By signing in, you agree to our{" "}
-          <a href="#" className="underline hover:text-primary">
-            Terms of Service
-          </a>{" "}
-          and{" "}
-          <a href="#" className="underline hover:text-primary">
-            Privacy Policy
-          </a>
-          .
+        <h1 className="mt-5 text-4xl font-semibold tracking-[-.06em] sm:text-5xl">
+          Welcome to CodeGenie.
+        </h1>
+        <p className="mt-3 text-base leading-relaxed text-[var(--muted-ink)]">
+          Sign in to open your workspace and start building.
         </p>
-      </CardFooter>
-    </Card>
+
+        <div className="mt-7 grid gap-3">
+          <form action={handleGoogleSignIn}>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="min-h-12 w-full"
+            >
+              <span aria-hidden="true" className="text-base font-bold">
+                G
+              </span>
+              <span>Continue with Google</span>
+            </Button>
+          </form>
+
+          <form action={handleGithubSignIn}>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="min-h-12 w-full"
+            >
+              <Github className="h-4 w-4" />
+              <span>Continue with GitHub</span>
+            </Button>
+          </form>
+        </div>
+
+        <p className="mt-4 text-sm leading-relaxed text-[var(--muted-ink)]">
+          Authenticated via NextAuth OAuth. Your projects and files are saved
+          securely to your account.
+        </p>
+      </section>
+
+      <div className="relative isolate hidden min-w-0 overflow-hidden rounded-2xl border border-[var(--line)] bg-[radial-gradient(ellipse_at_center,var(--glow),var(--panel))] px-5 pb-5 pt-16 lg:block xl:px-8 xl:pb-8 xl:pt-20">
+        <StarChart
+          id="signin-sky"
+          className="absolute inset-0 -z-10 size-full opacity-75"
+        />
+        <EditorMock compact />
+        <p className="mt-5 text-sm text-[var(--muted-ink)]">
+          Your code and preview, side by side.
+        </p>
+      </div>
+    </main>
   );
 };
 
 export default SignInFormClient;
-
-

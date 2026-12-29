@@ -1,4 +1,4 @@
-import * as React from "react"
+import * as React from "react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -8,18 +8,17 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
   AlertDialogAction,
-} from "@/components/ui/alert-dialog"
-import { cn } from "@/lib/utils"
+} from "@/components/ui/alert-dialog";
 
 interface DeleteDialogProps {
-  isOpen: boolean
-  setIsOpen: (open: boolean) => void
-  title?: string
-  description?: string
-  itemName?: string
-  onConfirm: () => void
-  confirmLabel?: string
-  cancelLabel?: string
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+  title?: string;
+  description?: string;
+  itemName?: string;
+  onConfirm: () => void;
+  confirmLabel?: string;
+  cancelLabel?: string;
 }
 
 export function DeleteDialog({
@@ -34,25 +33,25 @@ export function DeleteDialog({
 }: DeleteDialogProps) {
   return (
     <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-      <AlertDialogContent>
+      <AlertDialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription className="text-[var(--muted-ink)]">
             {description.replace("{item}", `"${itemName}"`)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel className="border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--raised)]">
+            {cancelLabel}
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
-            className={cn(
-              "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            )}
+            className="bg-[var(--brand)] text-white hover:bg-[var(--brand-hover)]"
           >
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
+  );
 }

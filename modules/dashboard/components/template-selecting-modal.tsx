@@ -9,448 +9,288 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  ChevronRight,
-  Search,
-  Star,
-  Code,
-  Server,
-  Globe,
-  Zap,
-  Clock,
-  Check,
-  Plus,
-} from "lucide-react";
-import Image from "next/image";
-import { useState } from "react";
+  TEMPLATE_CATALOG,
+  TemplateMark,
+  type TemplateId,
+} from "@/components/codegenie/brand";
+import { ArrowRight, Check, Loader2, Search, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
 
-// TemplateSelectionModal.tsx
 type TemplateSelectionModalProps = {
   isOpen: boolean;
+  initialTemplate?: TemplateId | null;
   onClose: () => void;
   onSubmit: (data: {
     title: string;
-    template: "REACT" | "NEXTJS" | "EXPRESS" | "VUE" | "HONO" | "ANGULAR";
+    template: TemplateId;
     description?: string;
-  }) => void;
+  }) => Promise<void> | void;
 };
-
-interface TemplateOption {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  color: string;
-  popularity: number;
-  tags: string[];
-  features: string[];
-  category: "frontend" | "backend" | "fullstack";
-}
-
-const templates: TemplateOption[] = [
-  {
-    id: "react",
-    name: "React",
-    description:
-      "A JavaScript library for building user interfaces with component-based architecture",
-    icon: "/react.svg",
-    color: "#61DAFB",
-    popularity: 5,
-    tags: ["UI", "Frontend", "JavaScript"],
-    features: ["Component-Based", "Virtual DOM", "JSX Support"],
-    category: "frontend",
-  },
-  {
-    id: "nextjs",
-    name: "Next.js",
-    description:
-      "The React framework for production with server-side rendering and static site generation",
-    icon: "/nextjs-icon.svg",
-    color: "#000000",
-    popularity: 4,
-    tags: ["React", "SSR", "Fullstack"],
-    features: ["Server Components", "API Routes", "File-based Routing"],
-    category: "fullstack",
-  },
-  {
-    id: "express",
-    name: "Express",
-    description:
-      "Fast, unopinionated, minimalist web framework for Node.js to build APIs and web applications",
-    icon: "/expressjs-icon.svg",
-    color: "#000000",
-    popularity: 4,
-    tags: ["Node.js", "API", "Backend"],
-    features: ["Middleware", "Routing", "HTTP Utilities"],
-    category: "backend",
-  },
-  {
-    id: "vue",
-    name: "Vue.js",
-    description:
-      "Progressive JavaScript framework for building user interfaces with an approachable learning curve",
-    icon: "/vuejs-icon.svg",
-    color: "#4FC08D",
-    popularity: 4,
-    tags: ["UI", "Frontend", "JavaScript"],
-    features: ["Reactive Data Binding", "Component System", "Virtual DOM"],
-    category: "frontend",
-  },
-  {
-    id: "hono",
-    name: "Hono",
-    description:
-      "Fast, lightweight, built on Web Standards. Support for any JavaScript runtime.",
-    icon: "/hono.svg",
-    color: "#e36002",
-    popularity: 3,
-    tags: ["Node.js", "TypeScript", "Backend"],
-    features: [
-      "Dependency Injection",
-      "TypeScript Support",
-      "Modular Architecture",
-    ],
-    category: "backend",
-  },
-  {
-    id: "angular",
-    name: "Angular",
-    description:
-      "Angular is a web framework that empowers developers to build fast, reliable applications.",
-    icon: "/angular-2.svg",
-    color: "#DD0031",
-    popularity: 3,
-    tags: ["React", "Fullstack", "JavaScript"],
-    features: [
-      "Reactive Data Binding",
-      "Component System",
-      "Virtual DOM",
-      "Dependency Injection",
-      "TypeScript Support",
-    ],
-    category: "fullstack",
-  },
-];
 
 const TemplateSelectionModal = ({
   isOpen,
+  initialTemplate = null,
   onClose,
   onSubmit,
 }: TemplateSelectionModalProps) => {
-  const [step, setStep] = useState<"select" | "configure">("select");
-  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [step, setStep] = useState<"select" | "configure">(
+    initialTemplate ? "configure" : "select"
+  );
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(
+    initialTemplate
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState<
     "all" | "frontend" | "backend" | "fullstack"
   >("all");
   const [projectName, setProjectName] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const filteredTemplates = templates.filter((template) => {
+  useEffect(() => {
+    if (isOpen) {
+      if (initialTemplate) {
+        setSelectedTemplate(initialTemplate);
+        setStep("configure");
+      } else {
+        setSelectedTemplate(null);
+        setStep("select");
+      }
+      setSearchQuery("");
+      setCategory("all");
+      setProjectName("");
+      setIsSubmitting(false);
+    }
+  }, [isOpen, initialTemplate]);
+
+  const filteredTemplates = TEMPLATE_CATALOG.filter((template) => {
+    const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
-      template.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      template.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      template.tags.some((tag) =>
-        tag.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-
+      !q ||
+      template.name.toLowerCase().includes(q) ||
+      template.description.toLowerCase().includes(q) ||
+      template.tags.some((tag) => tag.toLowerCase().includes(q));
     const matchesCategory =
       category === "all" || template.category === category;
-
     return matchesCategory && matchesSearch;
   });
 
-  const handleSelectTemplate = (templateId: string) => {
-    setSelectedTemplate(templateId);
-  };
+  const activeMeta = TEMPLATE_CATALOG.find((t) => t.id === selectedTemplate);
 
-  const handleContinue = () => {
-    if (selectedTemplate) {
-      setStep("configure");
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTemplate || isSubmitting) return;
+
+    const chosen = TEMPLATE_CATALOG.find((t) => t.id === selectedTemplate);
+    const trimmedName = projectName.trim();
+    if (!trimmedName) return;
+
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        title: trimmedName,
+        template: selectedTemplate,
+        description: chosen?.description,
+      });
+    } finally {
+      setIsSubmitting(false);
     }
-  };
-
-  const handleCreateProject = () => {
-    if (selectedTemplate) {
-      const templateMap: Record<
-        string,
-        "REACT" | "NEXTJS" | "EXPRESS" | "VUE" | "HONO" | "ANGULAR"
-      > = {
-        react: "REACT",
-        nextjs: "NEXTJS",
-        express: "EXPRESS",
-        vue: "VUE",
-        hono: "HONO",
-        angular: "ANGULAR",
-      };
-
-      const template = templates.find((t) => t.id === selectedTemplate);
-      onSubmit({
-        title:projectName || `New ${template?.name} Project`,
-        template:templateMap[selectedTemplate] || "REACT",
-        description:template?.description
-      })
-      onClose();
-      // Reset state for next time
-      setStep("select");
-      setSelectedTemplate(null);
-      setProjectName("");
-    }
-  };
-
-  const handleBack = () => {
-    setStep("select");
-  };
-
-  const renderStars = (count: number) => {
-    return Array(5)
-      .fill(0)
-      .map((_, i) => (
-        <Star
-          key={i}
-          size={14}
-          className={
-            i < count ? "fill-yellow-400 text-yellow-400" : "text-gray-300"
-          }
-        />
-      ));
   };
 
   return (
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !isSubmitting) {
           onClose();
-          // Reset state when closing
-          setStep("select");
-          setSelectedTemplate(null);
-          setProjectName("");
         }
       }}
     >
-      <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
         {step === "select" ? (
           <>
             <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-[#e93f3f] flex items-center gap-2">
-                <Plus size={24} className="text-[#e93f3f]" />
-                Select a Template
+              <DialogTitle className="text-2xl font-semibold tracking-tight">
+                New project
               </DialogTitle>
-              <DialogDescription>
-                Choose a template to create your new playground
+              <DialogDescription className="text-sm text-[var(--muted-ink)]">
+                Step 1 of 2 · Choose a starter template
               </DialogDescription>
             </DialogHeader>
 
-            <div className="flex flex-col gap-6 py-4">
-              <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex flex-col gap-4 py-2">
+              <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
-                  <Search
-                    className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 outline-none"
-                    size={18}
-                  />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--muted-ink)]" />
                   <Input
                     placeholder="Search templates..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
+                    className="pl-9 h-10 bg-[var(--base)] border-[var(--line)]"
                   />
                 </div>
 
                 <Tabs
-                  defaultValue="all"
-                  className="w-full sm:w-auto"
+                  value={category}
                   onValueChange={(value) => setCategory(value as any)}
                 >
-                  <TabsList className="grid grid-cols-4 w-full sm:w-[400px]">
-                    <TabsTrigger value="all">All</TabsTrigger>
-                    <TabsTrigger value="frontend">Frontend</TabsTrigger>
-                    <TabsTrigger value="backend">Backend</TabsTrigger>
-                    <TabsTrigger value="fullstack">Fullstack</TabsTrigger>
+                  <TabsList className="grid grid-cols-4 bg-[var(--raised)] h-10">
+                    <TabsTrigger value="all" className="text-xs">
+                      All
+                    </TabsTrigger>
+                    <TabsTrigger value="frontend" className="text-xs">
+                      Frontend
+                    </TabsTrigger>
+                    <TabsTrigger value="backend" className="text-xs">
+                      Backend
+                    </TabsTrigger>
+                    <TabsTrigger value="fullstack" className="text-xs">
+                      Fullstack
+                    </TabsTrigger>
                   </TabsList>
                 </Tabs>
               </div>
 
-              <RadioGroup
-                value={selectedTemplate || ""}
-                onValueChange={handleSelectTemplate}
-              >
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredTemplates.length > 0 ? (
-                    filteredTemplates.map((template) => (
-                      <div
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {filteredTemplates.length > 0 ? (
+                  filteredTemplates.map((template) => {
+                    const isSelected = selectedTemplate === template.id;
+                    return (
+                      <button
                         key={template.id}
-                        className={`relative flex p-6 border rounded-lg cursor-pointer transition-all duration-300 hover:scale-[1.02]
-                          ${
-                            selectedTemplate === template.id
-                              ? "border-[#E93F3F]  shadow-[0_0_0_1px_#E93F3F,0_8px_20px_rgba(233,63,63,0.15)]"
-                              : "hover:border-[#E93F3F] shadow-[0_2px_8px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.1)]"
-                          }
-                          
-                          `}
-                        onClick={() => handleSelectTemplate(template.id)}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedTemplate(template.id)}
+                        className={`flex min-h-[68px] items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
+                          isSelected
+                            ? "border-[var(--muted-ink)] bg-[var(--raised)]"
+                            : "border-[var(--line)] bg-[var(--base)]/40 hover:bg-[var(--raised)]/70"
+                        }`}
                       >
-                        <div className="absolute top-4 right-4 flex gap-1">
-                          {renderStars(template.popularity)}
+                        <TemplateMark template={template.id} />
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-[var(--ink)]">
+                            {template.name}
+                          </span>
+                          <span className="block truncate text-xs text-[var(--muted-ink)]">
+                            {template.detail}
+                          </span>
                         </div>
-
-                        {selectedTemplate === template.id && (
-                          <div className="absolute top-2 left-2 bg-[#E93F3F] text-white rounded-full p-1">
-                            <Check size={14} />
-                          </div>
+                        {isSelected && (
+                          <Check className="h-4 w-4 shrink-0 text-[var(--ink)]" />
                         )}
-
-                        <div className="flex gap-4">
-                          <div
-                            className="relative w-16 h-16 flex-shrink-0 flex items-center justify-center rounded-full"
-                            style={{ backgroundColor: `${template.color}15` }}
-                          >
-                            <Image
-                              src={template.icon || "/placeholder.svg"}
-                              alt={`${template.name} icon`}
-                              width={40}
-                              height={40}
-                              className="object-contain"
-                            />
-                          </div>
-
-                          <div className="flex flex-col">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="text-lg font-semibold">
-                                {template.name}
-                              </h3>
-                              <div className="flex gap-1">
-                                {template.category === "frontend" && (
-                                  <Code size={14} className="text-blue-500" />
-                                )}
-                                {template.category === "backend" && (
-                                  <Server
-                                    size={14}
-                                    className="text-green-500"
-                                  />
-                                )}
-                                {template.category === "fullstack" && (
-                                  <Globe
-                                    size={14}
-                                    className="text-purple-500"
-                                  />
-                                )}
-                              </div>
-                            </div>
-
-                            <p className="text-sm text-muted-foreground mb-3">
-                              {template.description}
-                            </p>
-
-                            <div className="flex flex-wrap gap-2 mt-auto">
-                              {template.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="text-xs px-2 py-1 border rounded-2xl"
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        <RadioGroupItem
-                          value={template.id}
-                          id={template.id}
-                          className="sr-only"
-                        />
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-2 flex flex-col items-center justify-center p-8 text-center">
-                      <Search size={48} className="text-gray-300 mb-4" />
-                      <h3 className="text-lg font-medium">
-                        No templates found
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        Try adjusting your search or filters
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </RadioGroup>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="col-span-2 py-8 text-center text-sm text-[var(--muted-ink)]">
+                    No templates match your search.
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex justify-between gap-3 mt-4 pt-4 border-t">
-              <div className="flex items-center text-sm text-muted-foreground">
-                <Clock size={14} className="mr-1" />
-                <span>
-                  Estimated setup time:{" "}
-                  {selectedTemplate ? "2-5 minutes" : "Select a template"}
-                </span>
-              </div>
-              <div className="flex gap-3">
-                <Button variant="outline" onClick={onClose}>
-                  Cancel
-                </Button>
-                <Button
-                  className="bg-[#E93F3F] hover:bg-[#d03636] text-white"
-                  disabled={!selectedTemplate}
-                  onClick={handleContinue}
-                >
-                  Continue <ChevronRight size={16} className="ml-1" />
-                </Button>
-              </div>
+            <div className="flex justify-between gap-2 pt-3 border-t border-[var(--line)]">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={!selectedTemplate}
+                onClick={() => selectedTemplate && setStep("configure")}
+              >
+                Continue
+                <ArrowRight className="h-4 w-4" />
+              </Button>
             </div>
           </>
         ) : (
-          <>
+          <form onSubmit={handleCreateProject}>
             <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-[#e93f3f]">
-                Configure Your Project
+              <DialogTitle className="text-2xl font-semibold tracking-tight">
+                New project
               </DialogTitle>
-              <DialogDescription>
-                {templates.find((t) => t.id === selectedTemplate)?.name} project
-                configuration
+              <DialogDescription className="text-sm text-[var(--muted-ink)]">
+                Step 2 of 2 · Name your {activeMeta?.name || "project"}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="flex flex-col gap-6 py-4">
+            <div className="flex flex-col gap-5 py-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="project-name">Project Name</Label>
+                <Label htmlFor="project-name" className="text-sm font-semibold">
+                  Project name
+                </Label>
                 <Input
                   id="project-name"
-                  placeholder="my-awesome-project"
+                  placeholder="my-first-project"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
+                  maxLength={60}
+                  autoFocus
+                  required
+                  className="h-11 bg-[var(--base)] border-[var(--line)]"
                 />
               </div>
 
-              <div className="p-4 shadow-[0_0_0_1px_#E93F3F,0_8px_20px_rgba(233,63,63,0.15)] rounded-lg border">
-                <h3 className="font-medium mb-2">Selected Template Features</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {templates
-                    .find((t) => t.id === selectedTemplate)
-                    ?.features.map((feature) => (
-                      <div key={feature} className="flex items-center gap-2">
-                        <Zap size={14} className="text-[#E93F3F]" />
-                        <span className="text-sm">{feature}</span>
-                      </div>
+              {activeMeta && (
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--base)]/60 p-4 space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <TemplateMark template={activeMeta.id} />
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--ink)]">
+                        {activeMeta.name}
+                      </p>
+                      <p className="text-xs text-[var(--muted-ink)]">
+                        {activeMeta.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {activeMeta.features.map((feature) => (
+                      <span
+                        key={feature}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-xs text-[var(--muted-ink)]"
+                      >
+                        <Zap className="h-3 w-3 text-[var(--brand)]" />
+                        {feature}
+                      </span>
                     ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            <div className="flex justify-between gap-3 mt-4 pt-4 border-t">
-              <Button variant="outline" onClick={handleBack}>
-                Back
+            <div className="flex justify-between gap-2 pt-3 border-t border-[var(--line)]">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isSubmitting}
+                onClick={() =>
+                  initialTemplate ? onClose() : setStep("select")
+                }
+              >
+                {initialTemplate ? "Cancel" : "Back"}
               </Button>
               <Button
-                className="bg-[#E93F3F] hover:bg-[#d03636] text-white"
-                onClick={handleCreateProject}
+                type="submit"
+                disabled={!projectName.trim() || isSubmitting}
               >
-                Create Project
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    Create project
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </Button>
             </div>
-          </>
+          </form>
         )}
       </DialogContent>
     </Dialog>

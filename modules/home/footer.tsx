@@ -1,40 +1,25 @@
 import Link from "next/link";
-import { Github as LucideGithub } from "lucide-react";
-
-
-
+import { Github } from "lucide-react";
 
 export function Footer() {
-  const socialLinks = [
-    {
-      href: "#",
-      icon: (
-        <LucideGithub className="w-5 h-5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors" />
-      ),
-    },
-  ];
-
   return (
-    <footer className="border-t border-zinc-200 dark:border-zinc-800">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 flex flex-col items-center space-y-6 text-center">
-        {/* Social Links */}
-        <div className="flex gap-4">
-          {socialLinks.map((link, index) => (
-            <Link
-              key={index}
-              href={link.href || "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {link.icon}
-            </Link>
-          ))}
-        </div>
-
-        {/* Copyright Notice */}
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          &copy; {new Date().getFullYear()} Codesnippet. All rights reserved.
+    <footer className="border-t border-[var(--line)] bg-[var(--base)]">
+      <div className="mx-auto flex max-w-[1112px] flex-col items-center justify-between gap-4 px-5 py-7 text-center sm:flex-row sm:px-8 sm:text-left">
+        <p className="text-sm text-[var(--muted-ink)]">
+          &copy; {new Date().getFullYear()} CodeGenie. Browser IDE powered by
+          WebContainers, Monaco, and Gemini.
         </p>
+
+        <Link
+          href="https://github.com/kaleeem/CodeGenie"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="CodeGenie on GitHub"
+          className="inline-flex items-center gap-2 text-sm text-[var(--muted-ink)] hover:text-[var(--ink)] transition-colors"
+        >
+          <Github className="h-4 w-4" />
+          <span>GitHub</span>
+        </Link>
       </div>
     </footer>
   );

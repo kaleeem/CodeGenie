@@ -26,7 +26,7 @@ function NewFileDialog({ isOpen, onClose, onCreateFile }: NewFileDialogProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (filename.trim()) {
-      onCreateFile(filename.trim(), extension.trim() || "js");
+      onCreateFile(filename.trim(), extension.trim());
       setFilename("");
       setExtension("js");
     }
@@ -34,11 +34,12 @@ function NewFileDialog({ isOpen, onClose, onCreateFile }: NewFileDialogProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
         <DialogHeader>
           <DialogTitle>Create New File</DialogTitle>
-          <DialogDescription>
-            Enter a name for the new file and select its extension.
+          <DialogDescription className="text-[var(--muted-ink)]">
+            Enter a name for the new file and its extension (leave blank for
+            extensionless files).
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
@@ -51,7 +52,7 @@ function NewFileDialog({ isOpen, onClose, onCreateFile }: NewFileDialogProps) {
                 id="filename"
                 value={filename}
                 onChange={(e) => setFilename(e.target.value)}
-                className="col-span-2"
+                className="col-span-2 bg-[var(--base)] border-[var(--line)]"
                 autoFocus
                 placeholder="main"
               />
@@ -64,13 +65,13 @@ function NewFileDialog({ isOpen, onClose, onCreateFile }: NewFileDialogProps) {
                 id="extension"
                 value={extension}
                 onChange={(e) => setExtension(e.target.value)}
-                className="col-span-2"
-                placeholder="js"
+                className="col-span-2 bg-[var(--base)] border-[var(--line)]"
+                placeholder="ts"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={!filename.trim()}>
@@ -83,4 +84,4 @@ function NewFileDialog({ isOpen, onClose, onCreateFile }: NewFileDialogProps) {
   );
 }
 
-export default NewFileDialog;   
+export default NewFileDialog;

@@ -1,70 +1,91 @@
-"use client"
+"use client";
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button";
+import { Star } from "lucide-react";
+import type React from "react";
+import { useState, useEffect, forwardRef } from "react";
+import { toast } from "sonner";
+import { toggleStarMarked } from "../actions";
+import { cn } from "@/lib/utils";
 
-import { StarIcon, StarOffIcon } from "lucide-react"
-import type React from "react"
-import { useState, useEffect, forwardRef } from "react"
-import { toast } from "sonner"
-import { toggleStarMarked } from "../actions"
-
-interface MarkedToggleButtonProps extends React.ComponentPropsWithoutRef<typeof Button> {
-  markedForRevision: boolean
-  id: string
+interface MarkedToggleButtonProps
+  extends React.ComponentPropsWithoutRef<typeof Button> {
+  markedForRevision: boolean;
+  id: string;
+  projectTitle?: string;
 }
 
-export const MarkedToggleButton = forwardRef<HTMLButtonElement, MarkedToggleButtonProps>(
-  ({ markedForRevision, id, onClick, className, children, ...props }, ref) => {
-    const [isMarked, setIsMarked] = useState(markedForRevision)
+export const MarkedToggleButton = forwardRef<
+  HTMLButtonElement,
+  MarkedToggleButtonProps
+>(
+  (
+    {
+      markedForRevision,
+      id,
+      projectTitle = "project",
+      onClick,
+      className,
+      ...props
+    },
+    ref
+  ) => {
+    const [isMarked, setIsMarked] = useState(markedForRevision);
 
     useEffect(() => {
-      setIsMarked(markedForRevision)
-    }, [markedForRevision])
+      setIsMarked(markedForRevision);
+    }, [markedForRevision]);
 
     const handleToggle = async (event: React.MouseEvent<HTMLButtonElement>) => {
-      // Call the original onClick if provided by the parent (DropdownMenuItem)
-      onClick?.(event)
+      onClick?.(event);
 
-      const newMarkedState = !isMarked
-      setIsMarked(newMarkedState)
+      const newMarkedState = !isMarked;
+      setIsMarked(newMarkedState);
 
       try {
-        const res = await toggleStarMarked(id, newMarkedState)
-        const {success ,error , isMarked} = res;
-
-    //    if ismarked true then show marked successfully otherwise show start over
-        if (isMarked && !error && success) {
-          toast.success("Added to Favorites successfully")
-        } else {
-          toast.success("Removed from Favorites successfully")
+        const res = await toggleStarMarked(id, newMarkedState);
+        if (!res.success) {
+          setIsMarked(!newMarkedState);
+          toast.error(res.error || "Failed to update favourite");
+          return;
         }
-
-
-
+        toast.success(
+          newMarkedState ? "Added to favourites" : "Removed from favourites"
+        );
       } catch (error) {
-        console.error("Failed to toggle mark for revision:", error)
-        setIsMarked(!newMarkedState) // Revert state if the update fails
-        // You might want to add a toast notification here for the user
+        console.error("Failed to toggle favourite:", error);
+        setIsMarked(!newMarkedState);
+        toast.error("Failed to update favourite");
       }
-    }
+    };
 
     return (
       <Button
         ref={ref}
+        type="button"
         variant="ghost"
-        className={`flex items-center justify-start w-full px-2 py-1.5 text-sm rounded-md cursor-pointer ${className}`}
+        size="icon"
+        aria-label={
+          isMarked
+            ? `Remove ${projectTitle} from favourites`
+            : `Add ${projectTitle} to favourites`
+        }
+        aria-pressed={isMarked}
+        title={isMarked ? "Remove from favourites" : "Add to favourites"}
+        className={cn(
+          "h-9 w-9 shrink-0",
+          isMarked && "text-[#d7c59b] hover:text-[#d7c59b]",
+          className
+        )}
         onClick={handleToggle}
         {...props}
       >
-        {isMarked ? (
-          <StarIcon size={16} className="text-red-500 mr-2" />
-        ) : (
-          <StarOffIcon size={16} className="text-gray-500 mr-2" />
-        )}
-        {children || (isMarked ? "Remove Favorite" : "Add to Favorite")}
+        <Star
+          className={cn("h-4 w-4", isMarked && "fill-current")}
+        />
       </Button>
-    )
-  },
-)
+    );
+  }
+);
 
-MarkedToggleButton.displayName = "MarkedToggleButton"
+MarkedToggleButton.displayName = "MarkedToggleButton";

@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import React from "react";
 
-
 interface RenameFileDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,16 +41,18 @@ function RenameFileDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (filename.trim()) {
-      onRename(filename.trim(), extension.trim() || currentExtension);
+      onRename(filename.trim(), extension.trim());
     }
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
         <DialogHeader>
           <DialogTitle>Rename File</DialogTitle>
-          <DialogDescription>Enter a new name for the file.</DialogDescription>
+          <DialogDescription className="text-[var(--muted-ink)]">
+            Enter a new name for the file.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
@@ -63,7 +64,7 @@ function RenameFileDialog({
                 id="rename-filename"
                 value={filename}
                 onChange={(e) => setFilename(e.target.value)}
-                className="col-span-2"
+                className="col-span-2 bg-[var(--base)] border-[var(--line)]"
                 autoFocus
               />
             </div>
@@ -75,12 +76,12 @@ function RenameFileDialog({
                 id="rename-extension"
                 value={extension}
                 onChange={(e) => setExtension(e.target.value)}
-                className="col-span-2"
+                className="col-span-2 bg-[var(--base)] border-[var(--line)]"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={!filename.trim()}>

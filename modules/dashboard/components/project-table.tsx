@@ -1,17 +1,7 @@
 "use client";
 
-import Image from "next/image";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import type { Project } from "../types";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,18 +32,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  MoreHorizontal,
-  Edit3,
-  Trash2,
-  ExternalLink,
+  ArrowRight,
   Copy,
-  Download,
+  Edit3,
+  ExternalLink,
   Eye,
+  Folder,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Star,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MarkedToggleButton } from "./marked-toggle";
+import TemplateSelectionModal from "./template-selecting-modal";
+import { createPlayground } from "../actions";
+import {
+  StarChart,
+  TEMPLATE_CATALOG,
+  TemplateMark,
+  getTemplateMeta,
+  type TemplateId,
+} from "@/components/codegenie/brand";
+import { cn } from "@/lib/utils";
 
 interface ProjectTableProps {
   projects: Project[];
@@ -63,7 +68,6 @@ interface ProjectTableProps {
   ) => Promise<void>;
   onDeleteProject?: (id: string) => Promise<void>;
   onDuplicateProject?: (id: string) => Promise<void>;
-  
 }
 
 interface EditProjectData {
@@ -76,8 +80,16 @@ export default function ProjectTable({
   onUpdateProject,
   onDeleteProject,
   onDuplicateProject,
-
 }: ProjectTableProps) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [initialTemplate, setInitialTemplate] = useState<TemplateId | null>(
+    null
+  );
+
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -86,7 +98,46 @@ export default function ProjectTable({
     description: "",
   });
   const [isLoading, setIsLoading] = useState(false);
- 
+
+  const filteredProjects = projects
+    .filter((p) => {
+      const isStarred = Boolean(p.Starmark[0]?.isMarked);
+      if (favoritesOnly && !isStarred) return false;
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return `${p.title} ${p.template} ${p.description || ""}`
+        .toLowerCase()
+        .includes(q);
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+
+  const openNewProjectModal = (template: TemplateId | null = null) => {
+    setInitialTemplate(template);
+    setNewModalOpen(true);
+  };
+
+  const handleCreateSubmit = async (data: {
+    title: string;
+    template: TemplateId;
+    description?: string;
+  }) => {
+    try {
+      const created = await createPlayground(data);
+      if (!created?.id) {
+        toast.error("Failed to create project");
+        return;
+      }
+      toast.success("Project created");
+      setNewModalOpen(false);
+      router.push(`/playground/${created.id}`);
+    } catch (error) {
+      console.error("Failed to create project:", error);
+      toast.error("Failed to create project");
+    }
+  };
 
   const handleEditClick = (project: Project) => {
     setSelectedProject(project);
@@ -97,31 +148,29 @@ export default function ProjectTable({
     setEditDialogOpen(true);
   };
 
-  const handleDeleteClick = async (project: Project) => {
+  const handleDeleteClick = (project: Project) => {
     setSelectedProject(project);
-
     setDeleteDialogOpen(true);
   };
 
-  const handleUpdateProject = async () => {
-    if (!selectedProject || !onUpdateProject) return;
+  const handleUpdateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !onUpdateProject || !editData.title.trim()) return;
 
     setIsLoading(true);
-
     try {
-      await onUpdateProject(selectedProject.id, editData);
+      await onUpdateProject(selectedProject.id, {
+        title: editData.title.trim(),
+        description: editData.description,
+      });
       setEditDialogOpen(false);
-      toast.success("Project updated successfully");
+      toast.success("Project updated");
     } catch (error) {
       toast.error("Failed to update project");
       console.error("Error updating project:", error);
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleMarkasFavorite = async (project: Project) => {
-    //    Write your logic here
   };
 
   const handleDeleteProject = async () => {
@@ -132,7 +181,7 @@ export default function ProjectTable({
       await onDeleteProject(selectedProject.id);
       setDeleteDialogOpen(false);
       setSelectedProject(null);
-      toast.success("Project deleted successfully");
+      toast.success("Project deleted");
     } catch (error) {
       toast.error("Failed to delete project");
       console.error("Error deleting project:", error);
@@ -147,7 +196,7 @@ export default function ProjectTable({
     setIsLoading(true);
     try {
       await onDuplicateProject(project.id);
-      toast.success("Project duplicated successfully");
+      toast.success("Project duplicated");
     } catch (error) {
       toast.error("Failed to duplicate project");
       console.error("Error duplicating project:", error);
@@ -159,84 +208,122 @@ export default function ProjectTable({
   const copyProjectUrl = (projectId: string) => {
     const url = `${window.location.origin}/playground/${projectId}`;
     navigator.clipboard.writeText(url);
-    toast.success("Project url copied to clipboard");
+    toast.success("Project URL copied");
   };
 
   return (
-    <>
-      <div className="border rounded-lg overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Project</TableHead>
-              <TableHead>Template</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>User</TableHead>
-              <TableHead className="w-[50px]">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {projects.map((project) => (
-              <TableRow key={project.id}>
-                <TableCell className="font-medium">
-                  <div className="flex flex-col">
-                    <Link
-                      href={`/playground/${project.id}`}
-                      className="hover:underline"
-                    >
-                      <span className="font-semibold">{project.title}</span>
-                    </Link>
-                    <span className="text-sm text-gray-500 line-clamp-1">
-                      {project.description}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge
-                    variant="outline"
-                    className="bg-[#E93F3F15] text-[#E93F3F] border-[#E93F3F]"
+    <main className="relative isolate mx-auto max-w-[1112px] px-5 py-9 sm:px-8 sm:py-12">
+      <StarChart
+        id="workspace-sky"
+        className="absolute inset-x-0 top-0 -z-10 h-[200px] w-full opacity-35 [mask-image:linear-gradient(to_right,transparent_42%,black_83%,transparent),linear-gradient(to_bottom,black,transparent)] [mask-composite:intersect]"
+      />
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-2 text-sm font-medium text-[var(--muted-ink)]">
+            Workspace
+          </p>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-.065em] text-[var(--ink)]">
+            Projects
+          </h1>
+          <p className="mt-3 text-base text-[var(--muted-ink)]">
+            Open a project or start with a new template.
+          </p>
+        </div>
+
+        <Button onClick={() => openNewProjectModal(null)}>
+          <Plus className="h-4 w-4" />
+          New project
+        </Button>
+      </div>
+
+      {/* Project list */}
+      <section
+        aria-label="Project list"
+        className="mt-7 rounded-xl border border-[var(--line)] bg-[var(--panel)]"
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] p-3">
+          <label className="relative min-w-0 flex-1 sm:max-w-[320px]">
+            <span className="sr-only">Search projects</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--muted-ink)]" />
+            <Input
+              type="search"
+              placeholder="Search projects…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-10 pl-9 bg-[var(--base)] border-[var(--line)]"
+            />
+          </label>
+
+          <Button
+            type="button"
+            variant={favoritesOnly ? "secondary" : "ghost"}
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly((prev) => !prev)}
+          >
+            <Star
+              className={cn("h-4 w-4", favoritesOnly && "fill-current")}
+            />
+            Favourites
+          </Button>
+        </div>
+
+        {filteredProjects.length > 0 ? (
+          <ul className="divide-y divide-[var(--line)]">
+            {filteredProjects.map((project) => {
+              const meta = getTemplateMeta(project.template);
+              const isMarked = Boolean(project.Starmark[0]?.isMarked);
+              return (
+                <li
+                  key={project.id}
+                  className="flex items-center gap-1.5 px-3 py-2.5 sm:gap-3 sm:px-4 hover:bg-[var(--raised)]/35 transition-colors"
+                >
+                  <Link
+                    href={`/playground/${project.id}`}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg"
                   >
-                    {project.template}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <span className="text-sm text-gray-500">
-                    {format(new Date(project.createdAt), "MMM dd, yyyy")}
+                    <TemplateMark template={project.template} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-[var(--ink)]">
+                        {project.title}
+                      </span>
+                      <span className="block truncate text-xs text-[var(--muted-ink)]">
+                        {meta.name}
+                        {project.description ? ` · ${project.description}` : ""}
+                      </span>
+                    </span>
+                  </Link>
+
+                  <span className="hidden text-xs text-[var(--muted-ink)] sm:block shrink-0">
+                    {format(new Date(project.updatedAt), "MMM d, yyyy")}
                   </span>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full overflow-hidden">
-                      <Image
-                        src={project.user.image || "/placeholder.svg"}
-                        alt={project.user.name || "User"}
-                        width={32}
-                        height={32}
-                        className="object-cover"
-                      />
-                    </div>
-                    <span className="text-sm">{project.user.name || "Unknown"}</span>
-                  </div>
-                </TableCell>
-                <TableCell>
+
+                  <MarkedToggleButton
+                    markedForRevision={isMarked}
+                    id={project.id}
+                    projectTitle={project.title}
+                  />
+
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Actions for ${project.title}`}
+                        className="h-9 w-9 shrink-0"
+                      >
                         <MoreHorizontal className="h-4 w-4" />
-                        <span className="sr-only">Open menu</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem asChild>
-                        <MarkedToggleButton markedForRevision={Boolean(project.Starmark[0]?.isMarked)} id={project.id} />
-                      </DropdownMenuItem>
                       <DropdownMenuItem asChild>
                         <Link
                           href={`/playground/${project.id}`}
                           className="flex items-center"
                         >
                           <Eye className="h-4 w-4 mr-2" />
-                          Open Project
+                          Open
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
@@ -254,9 +341,10 @@ export default function ProjectTable({
                         onClick={() => handleEditClick(project)}
                       >
                         <Edit3 className="h-4 w-4 mr-2" />
-                        Edit Project
+                        Rename / Edit
                       </DropdownMenuItem>
                       <DropdownMenuItem
+                        disabled={isLoading}
                         onClick={() => handleDuplicateProject(project)}
                       >
                         <Copy className="h-4 w-4 mr-2" />
@@ -265,107 +353,200 @@ export default function ProjectTable({
                       <DropdownMenuItem
                         onClick={() => copyProjectUrl(project.id)}
                       >
-                        <Download className="h-4 w-4 mr-2" />
+                        <Copy className="h-4 w-4 mr-2" />
                         Copy URL
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onClick={() => handleDeleteClick(project)}
-                        className="text-destructive focus:text-destructive"
+                        className="text-[var(--brand)] focus:text-[var(--brand)]"
                       >
                         <Trash2 className="h-4 w-4 mr-2" />
-                        Delete Project
+                        Delete
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="grid justify-items-center gap-2 px-5 py-12 text-center">
+            <span className="grid size-11 place-items-center rounded-lg border border-[var(--line)] bg-[var(--base)] text-[var(--muted-ink)]">
+              <Folder className="h-5 w-5" />
+            </span>
+            <h2 className="mt-1 text-base font-semibold text-[var(--ink)]">
+              {projects.length > 0
+                ? favoritesOnly && !query
+                  ? "No favourites yet"
+                  : "No matching projects"
+                : "No projects yet"}
+            </h2>
+            <p className="text-sm text-[var(--muted-ink)]">
+              {projects.length > 0
+                ? "Try a different search or clear your filters."
+                : "Create a project to see it in your workspace."}
+            </p>
+            {projects.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-1"
+                onClick={() => {
+                  setQuery("");
+                  setFavoritesOnly(false);
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="mt-2"
+                onClick={() => openNewProjectModal(null)}
+              >
+                Choose a starter
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Quick start templates */}
+      <section className="mt-9">
+        <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">
+          Quick start
+        </h2>
+        <p className="mt-1 text-sm text-[var(--muted-ink)]">
+          Choose a template to get straight to the code.
+        </p>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {TEMPLATE_CATALOG.map((template) => (
+            <button
+              key={template.id}
+              type="button"
+              onClick={() => openNewProjectModal(template.id)}
+              className="flex min-h-16 items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--raised)]"
+            >
+              <TemplateMark template={template.id} />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[var(--ink)]">
+                  {template.name}
+                </span>
+                <span className="block text-sm text-[var(--muted-ink)]">
+                  {template.detail}
+                </span>
+              </span>
+              <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-[var(--muted-ink)]" />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <TemplateSelectionModal
+        isOpen={newModalOpen}
+        initialTemplate={initialTemplate}
+        onClose={() => setNewModalOpen(false)}
+        onSubmit={handleCreateSubmit}
+      />
 
       {/* Edit Project Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Edit Project</DialogTitle>
-            <DialogDescription>
-              Make changes to your project details here. Click save when you're
-              done.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="title">Project Title</Label>
-              <Input
-                id="title"
-                value={editData.title}
-                onChange={(e) =>
-                  setEditData((prev) => ({ ...prev, title: e.target.value }))
-                }
-                placeholder="Enter project title"
-              />
+        <DialogContent className="sm:max-w-[440px] rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
+          <form onSubmit={handleUpdateProject}>
+            <DialogHeader>
+              <DialogTitle className="text-xl font-semibold">
+                Rename project
+              </DialogTitle>
+              <DialogDescription className="text-sm text-[var(--muted-ink)]">
+                Update the project name and description.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-title">Project name</Label>
+                <Input
+                  id="edit-title"
+                  value={editData.title}
+                  onChange={(e) =>
+                    setEditData((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  placeholder="Enter project name"
+                  maxLength={60}
+                  autoFocus
+                  required
+                  className="h-11 bg-[var(--base)] border-[var(--line)]"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-description">Description</Label>
+                <Textarea
+                  id="edit-description"
+                  value={editData.description}
+                  onChange={(e) =>
+                    setEditData((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                  placeholder="Optional description"
+                  rows={3}
+                  className="bg-[var(--base)] border-[var(--line)]"
+                />
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={editData.description}
-                onChange={(e) =>
-                  setEditData((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="Enter project description"
-                rows={3}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditDialogOpen(false)}
-              disabled={isLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleUpdateProject}
-              disabled={isLoading || !editData.title.trim()}
-            >
-              {isLoading ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditDialogOpen(false)}
+                disabled={isLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading || !editData.title.trim()}
+              >
+                {isLoading ? "Saving..." : "Save changes"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Project</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete "{selectedProject?.title}"? This
-              action cannot be undone. All files and data associated with this
-              project will be permanently removed.
+            <AlertDialogTitle>Delete project?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words text-[var(--muted-ink)]">
+              &ldquo;{selectedProject?.title}&rdquo; and its saved files will be
+              permanently removed from your workspace.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isLoading}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel
+              disabled={isLoading}
+              className="border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--raised)]"
+            >
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteProject}
               disabled={isLoading}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-[var(--brand)] text-white hover:bg-[var(--brand-hover)]"
             >
-              {isLoading ? "Deleting..." : "Delete Project"}
+              {isLoading ? "Deleting..." : "Delete project"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </main>
   );
 }

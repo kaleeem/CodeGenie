@@ -43,10 +43,10 @@ function RenameFolderDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
         <DialogHeader>
           <DialogTitle>Rename Folder</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-[var(--muted-ink)]">
             Enter a new name for the folder.
           </DialogDescription>
         </DialogHeader>
@@ -60,13 +60,13 @@ function RenameFolderDialog({
                 id="rename-foldername"
                 value={folderName}
                 onChange={(e) => setFolderName(e.target.value)}
-                className="col-span-2"
+                className="col-span-2 bg-[var(--base)] border-[var(--line)]"
                 autoFocus
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={!folderName.trim()}>
