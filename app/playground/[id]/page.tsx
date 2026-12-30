@@ -60,8 +60,14 @@ const MainPlaygroundPage = () => {
     "Code"
   );
 
-  const { playgroundData, templateData, isLoading, error, saveTemplateData } =
-    usePlayground(id);
+  const {
+    playgroundData,
+    templateData,
+    loadedPlaygroundId,
+    isLoading,
+    error,
+    saveTemplateData,
+  } = usePlayground(id);
 
   const aiSuggestions = useAISuggestions();
 
@@ -73,6 +79,7 @@ const MainPlaygroundPage = () => {
     activeFileId,
     closeAllFiles,
     closeFile,
+    resetExplorer,
     openFile,
     openFiles,
     handleAddFile,
@@ -95,47 +102,81 @@ const MainPlaygroundPage = () => {
   const lastSyncedContent = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
+    resetExplorer();
     setPlaygroundId(id);
-  }, [id, setPlaygroundId]);
+    lastSyncedContent.current.clear();
+
+    return () => {
+      resetExplorer();
+      lastSyncedContent.current.clear();
+    };
+  }, [id, resetExplorer, setPlaygroundId]);
 
   useEffect(() => {
-    if (templateData && !openFiles.length) {
+    if (!templateData || loadedPlaygroundId !== id) return;
+    const state = useFileExplorer.getState();
+    if (state.playgroundId !== id) return;
+    if (!state.templateData) {
       setTemplateData(templateData);
     }
-  }, [templateData, setTemplateData, openFiles.length]);
+  }, [templateData, loadedPlaygroundId, id, setTemplateData]);
+
+  const saveForCurrentPlayground = useCallback(
+    (data: TemplateFolder) => saveTemplateData(data, id),
+    [saveTemplateData, id]
+  );
 
   const wrappedHandleAddFile = useCallback(
     (newFile: TemplateFile, parentPath: string) => {
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
       return handleAddFile(
         newFile,
         parentPath,
         writeFileSync!,
         instance,
-        saveTemplateData
+        saveForCurrentPlayground
       );
     },
-    [handleAddFile, writeFileSync, instance, saveTemplateData]
+    [id, handleAddFile, writeFileSync, instance, saveForCurrentPlayground]
   );
 
   const wrappedHandleAddFolder = useCallback(
     (newFolder: TemplateFolder, parentPath: string) => {
-      return handleAddFolder(newFolder, parentPath, instance, saveTemplateData);
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
+      return handleAddFolder(
+        newFolder,
+        parentPath,
+        instance,
+        saveForCurrentPlayground
+      );
     },
-    [handleAddFolder, instance, saveTemplateData]
+    [id, handleAddFolder, instance, saveForCurrentPlayground]
   );
 
   const wrappedHandleDeleteFile = useCallback(
     (file: TemplateFile, parentPath: string) => {
-      return handleDeleteFile(file, parentPath, saveTemplateData, instance);
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
+      return handleDeleteFile(
+        file,
+        parentPath,
+        saveForCurrentPlayground,
+        instance
+      );
     },
-    [handleDeleteFile, saveTemplateData, instance]
+    [id, handleDeleteFile, saveForCurrentPlayground, instance]
   );
 
   const wrappedHandleDeleteFolder = useCallback(
     (folder: TemplateFolder, parentPath: string) => {
-      return handleDeleteFolder(folder, parentPath, saveTemplateData, instance);
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
+      return handleDeleteFolder(
+        folder,
+        parentPath,
+        saveForCurrentPlayground,
+        instance
+      );
     },
-    [handleDeleteFolder, saveTemplateData, instance]
+    [id, handleDeleteFolder, saveForCurrentPlayground, instance]
   );
 
   const wrappedHandleRenameFile = useCallback(
@@ -145,29 +186,31 @@ const MainPlaygroundPage = () => {
       newExtension: string,
       parentPath: string
     ) => {
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
       return handleRenameFile(
         file,
         newFilename,
         newExtension,
         parentPath,
-        saveTemplateData,
+        saveForCurrentPlayground,
         instance
       );
     },
-    [handleRenameFile, saveTemplateData, instance]
+    [id, handleRenameFile, saveForCurrentPlayground, instance]
   );
 
   const wrappedHandleRenameFolder = useCallback(
     (folder: TemplateFolder, newFolderName: string, parentPath: string) => {
+      if (useFileExplorer.getState().playgroundId !== id) return Promise.resolve();
       return handleRenameFolder(
         folder,
         newFolderName,
         parentPath,
-        saveTemplateData,
+        saveForCurrentPlayground,
         instance
       );
     },
-    [handleRenameFolder, saveTemplateData, instance]
+    [id, handleRenameFolder, saveForCurrentPlayground, instance]
   );
 
   const activeFile = openFiles.find((file) => file.id === activeFileId);
@@ -182,15 +225,20 @@ const MainPlaygroundPage = () => {
 
   const handleSave = useCallback(
     async (fileId?: string) => {
-      const targetFileId = fileId || useFileExplorer.getState().activeFileId;
+      const targetPlaygroundId = id;
+      const initialState = useFileExplorer.getState();
+      if (initialState.playgroundId !== targetPlaygroundId) return;
+
+      const targetFileId = fileId || initialState.activeFileId;
       if (!targetFileId) return;
 
-      const latestOpenFiles = useFileExplorer.getState().openFiles;
-      const fileToSave = latestOpenFiles.find((f) => f.id === targetFileId);
+      const fileToSave = initialState.openFiles.find(
+        (f) => f.id === targetFileId
+      );
 
       if (!fileToSave) return;
 
-      const latestTemplateData = useFileExplorer.getState().templateData;
+      const latestTemplateData = initialState.templateData;
       if (!latestTemplateData) return;
 
       try {
@@ -207,11 +255,23 @@ const MainPlaygroundPage = () => {
         }
 
         if (instance && writeFileSync) {
+          if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
+            return;
+          }
           await writeFileSync(filePath, fileToSave.content);
+          if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
+            return;
+          }
           lastSyncedContent.current.set(fileToSave.id, fileToSave.content);
         }
 
-        await saveTemplateData(updatedTemplateData);
+        if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
+          return;
+        }
+        await saveTemplateData(updatedTemplateData, targetPlaygroundId);
+        if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
+          return;
+        }
         setTemplateData(updatedTemplateData);
 
         const updatedOpenFiles = useFileExplorer
@@ -232,6 +292,9 @@ const MainPlaygroundPage = () => {
           `Saved ${fileToSave.filename}${fileToSave.fileExtension ? `.${fileToSave.fileExtension}` : ""}`
         );
       } catch (err) {
+        if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
+          return;
+        }
         console.error("Error saving file:", err);
         toast.error(
           `Failed to save ${fileToSave.filename}${fileToSave.fileExtension ? `.${fileToSave.fileExtension}` : ""}`
@@ -239,7 +302,7 @@ const MainPlaygroundPage = () => {
         throw err;
       }
     },
-    [writeFileSync, instance, saveTemplateData, setTemplateData, setOpenFiles]
+    [id, writeFileSync, instance, saveTemplateData, setTemplateData, setOpenFiles]
   );
 
   const handleSaveAll = async () => {
@@ -295,7 +358,7 @@ const MainPlaygroundPage = () => {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || (!error && templateData && loadedPlaygroundId !== id)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--base)] p-4">
         <div className="w-full max-w-md p-6 rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -678,6 +741,7 @@ const MainPlaygroundPage = () => {
                       )}
                     >
                       <WebContainerPreview
+                        key={id}
                         templateData={templateData}
                         instance={instance}
                         writeFileSync={writeFileSync}

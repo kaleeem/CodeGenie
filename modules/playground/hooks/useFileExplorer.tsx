@@ -30,6 +30,7 @@ interface FileExplorerState {
   openFile: (file: TemplateFile, parentPath?: string) => void;
   closeFile: (fileId: string) => void;
   closeAllFiles: () => void;
+  resetExplorer: () => void;
 
   // File explorer methods
    handleAddFile: (
@@ -95,7 +96,9 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   setActiveFileId: (fileId) => set({ activeFileId: fileId }),
 
   openFile: (file, parentPath) => {
-    const fileId = generateFileId(file, get().templateData!, parentPath);
+    const templateData = get().templateData;
+    if (!templateData) return;
+    const fileId = generateFileId(file, templateData, parentPath);
     const { openFiles } = get();
     const existingFile = openFiles.find((f) => f.id === fileId);
 
@@ -154,9 +157,19 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     });
   },
 
+  resetExplorer: () => {
+    set({
+      playgroundId: "",
+      templateData: null,
+      openFiles: [],
+      activeFileId: null,
+      editorContent: "",
+    });
+  },
+
   handleAddFile:async(newFile , parentPath , writeFileSync , instance , saveTemplateData)=>{
-        const { templateData } = get();
-    if (!templateData) return;
+        const { templateData, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     try {
       const updatedTemplateData = JSON.parse(JSON.stringify(templateData)) as TemplateFolder;
@@ -174,10 +187,11 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
 
       currentFolder.items.push(newFile);
       set({ templateData: updatedTemplateData });
-      toast.success(`Created file: ${newFile.filename}.${newFile.fileExtension}`);
 
       // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
+      if (get().playgroundId !== activePlaygroundId) return;
+      toast.success(`Created file: ${newFile.filename}.${newFile.fileExtension}`);
 
       // Sync with web container
       if (writeFileSync) {
@@ -187,16 +201,18 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         await writeFileSync(filePath, newFile.content || "");
       }
 
+      if (get().playgroundId !== activePlaygroundId) return;
       get().openFile(newFile, parentPath);
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error adding file:", error);
       toast.error("Failed to create file");
     }
   },
 
     handleAddFolder: async (newFolder, parentPath, instance, saveTemplateData) => {
-    const { templateData } = get();
-    if (!templateData) return;
+    const { templateData, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     try {
       const updatedTemplateData = JSON.parse(JSON.stringify(templateData)) as TemplateFolder;
@@ -214,10 +230,11 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
 
       currentFolder.items.push(newFolder);
       set({ templateData: updatedTemplateData });
-      toast.success(`Created folder: ${newFolder.folderName}`);
 
       // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
+      if (get().playgroundId !== activePlaygroundId) return;
+      toast.success(`Created folder: ${newFolder.folderName}`);
 
       // Sync with web container
       if (instance && instance.fs) {
@@ -227,14 +244,15 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         await instance.fs.mkdir(folderPath, { recursive: true });
       }
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error adding folder:", error);
       toast.error("Failed to create folder");
     }
   },
 
     handleDeleteFile: async (file, parentPath, saveTemplateData, instance) => {
-    const { templateData, openFiles } = get();
-    if (!templateData) return;
+    const { templateData, openFiles, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     try {
       const updatedTemplateData = JSON.parse(
@@ -271,19 +289,21 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       set({ templateData: updatedTemplateData });
 
       await saveTemplateData(updatedTemplateData);
+      if (get().playgroundId !== activePlaygroundId) return;
       if (instance?.fs) {
         await instance.fs.rm(fileId, { force: true }).catch(() => undefined);
       }
       toast.success(`Deleted file: ${fileId}`);
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error deleting file:", error);
       toast.error("Failed to delete file");
     }
   },
 
     handleDeleteFolder: async (folder, parentPath, saveTemplateData, instance) => {
-    const { templateData } = get();
-    if (!templateData) return;
+    const { templateData, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     try {
       const updatedTemplateData = JSON.parse(
@@ -325,6 +345,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       set({ templateData: updatedTemplateData });
 
       await saveTemplateData(updatedTemplateData);
+      if (get().playgroundId !== activePlaygroundId) return;
       if (instance?.fs) {
         await instance.fs
           .rm(folderPath, { recursive: true, force: true })
@@ -332,6 +353,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       }
       toast.success(`Deleted folder: ${folder.folderName}`);
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error deleting folder:", error);
       toast.error("Failed to delete folder");
     }
@@ -345,8 +367,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
     saveTemplateData,
     instance
   ) => {
-    const { templateData, openFiles, activeFileId } = get();
-    if (!templateData) return;
+    const { templateData, openFiles, activeFileId, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     // Generate old and new file IDs using the exact parent folder path
     const oldFileId = buildFilePath(file, parentPath);
@@ -403,12 +425,14 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         });
 
         await saveTemplateData(updatedTemplateData);
+        if (get().playgroundId !== activePlaygroundId) return;
         if (instance?.fs && oldFileId !== newFileId) {
           await instance.fs.rename(oldFileId, newFileId).catch(() => undefined);
         }
         toast.success(`Renamed file to: ${newFileId}`);
       }
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error renaming file:", error);
       toast.error("Failed to rename file");
     }
@@ -416,8 +440,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
 
   
   handleRenameFolder: async (folder, newFolderName, parentPath, saveTemplateData, instance) => {
-    const { templateData } = get();
-    if (!templateData) return;
+    const { templateData, playgroundId: activePlaygroundId } = get();
+    if (!templateData || !activePlaygroundId) return;
 
     try {
       const updatedTemplateData = JSON.parse(
@@ -474,6 +498,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         });
 
         await saveTemplateData(updatedTemplateData);
+        if (get().playgroundId !== activePlaygroundId) return;
         if (instance?.fs && oldFolderPath !== newFolderPath) {
           await instance.fs
             .rename(oldFolderPath, newFolderPath)
@@ -482,6 +507,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         toast.success(`Renamed folder to: ${newFolderName}`);
       }
     } catch (error) {
+      if (get().playgroundId !== activePlaygroundId) return;
       console.error("Error renaming folder:", error);
       toast.error("Failed to rename folder");
     }
