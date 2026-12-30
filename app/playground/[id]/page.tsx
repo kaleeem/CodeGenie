@@ -32,7 +32,9 @@ import {
   TemplateFile,
   TemplateFolder,
 } from "@/modules/playground/lib/path-to-json";
-import WebContainerPreview from "@/modules/webcontainers/components/webcontainer-preview";
+import WebContainerPreview, {
+  type WebContainerPreviewHandle,
+} from "@/modules/webcontainers/components/webcontainer-preview";
 import { useWebContainer } from "@/modules/webcontainers/hooks/useWebContainer";
 import {
   AlertCircle,
@@ -100,6 +102,7 @@ const MainPlaygroundPage = () => {
   } = useWebContainer({ templateData });
 
   const lastSyncedContent = useRef<Map<string, string>>(new Map());
+  const previewRef = useRef<WebContainerPreviewHandle | null>(null);
 
   useEffect(() => {
     resetExplorer();
@@ -224,22 +227,25 @@ const MainPlaygroundPage = () => {
   };
 
   const handleSave = useCallback(
-    async (fileId?: string) => {
+    async (
+      fileId?: string,
+      options?: { skipRestart?: boolean }
+    ): Promise<boolean> => {
       const targetPlaygroundId = id;
       const initialState = useFileExplorer.getState();
-      if (initialState.playgroundId !== targetPlaygroundId) return;
+      if (initialState.playgroundId !== targetPlaygroundId) return false;
 
       const targetFileId = fileId || initialState.activeFileId;
-      if (!targetFileId) return;
+      if (!targetFileId) return false;
 
       const fileToSave = initialState.openFiles.find(
         (f) => f.id === targetFileId
       );
 
-      if (!fileToSave) return;
+      if (!fileToSave) return false;
 
       const latestTemplateData = initialState.templateData;
-      if (!latestTemplateData) return;
+      if (!latestTemplateData) return false;
 
       try {
         const filePath = fileToSave.id;
@@ -251,26 +257,26 @@ const MainPlaygroundPage = () => {
 
         if (!found) {
           toast.error(`Could not find path for file: ${filePath}`);
-          return;
+          return false;
         }
 
         if (instance && writeFileSync) {
           if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
-            return;
+            return false;
           }
           await writeFileSync(filePath, fileToSave.content);
           if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
-            return;
+            return false;
           }
           lastSyncedContent.current.set(fileToSave.id, fileToSave.content);
         }
 
         if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
-          return;
+          return false;
         }
         await saveTemplateData(updatedTemplateData, targetPlaygroundId);
         if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
-          return;
+          return false;
         }
         setTemplateData(updatedTemplateData);
 
@@ -291,9 +297,14 @@ const MainPlaygroundPage = () => {
         toast.success(
           `Saved ${fileToSave.filename}${fileToSave.fileExtension ? `.${fileToSave.fileExtension}` : ""}`
         );
+
+        if (!options?.skipRestart) {
+          void previewRef.current?.restartIfNoWatcher();
+        }
+        return true;
       } catch (err) {
         if (useFileExplorer.getState().playgroundId !== targetPlaygroundId) {
-          return;
+          return false;
         }
         console.error("Error saving file:", err);
         toast.error(
@@ -306,6 +317,7 @@ const MainPlaygroundPage = () => {
   );
 
   const handleSaveAll = async () => {
+    const targetPlaygroundId = id;
     const unsavedFiles = useFileExplorer
       .getState()
       .openFiles.filter((f) => f.hasUnsavedChanges);
@@ -315,13 +327,24 @@ const MainPlaygroundPage = () => {
       return;
     }
 
+    let savedCount = 0;
     try {
       for (const file of unsavedFiles) {
-        await handleSave(file.id);
+        const saved = await handleSave(file.id, { skipRestart: true });
+        if (saved) savedCount += 1;
       }
-      toast.success(`Saved ${unsavedFiles.length} file(s)`);
+      if (savedCount > 0) {
+        toast.success(`Saved ${savedCount} file(s)`);
+      }
     } catch {
       toast.error("Failed to save some files");
+    } finally {
+      if (
+        savedCount > 0 &&
+        useFileExplorer.getState().playgroundId === targetPlaygroundId
+      ) {
+        void previewRef.current?.restartIfNoWatcher();
+      }
     }
   };
 
@@ -742,6 +765,7 @@ const MainPlaygroundPage = () => {
                     >
                       <WebContainerPreview
                         key={id}
+                        ref={previewRef}
                         templateData={templateData}
                         instance={instance}
                         writeFileSync={writeFileSync}
