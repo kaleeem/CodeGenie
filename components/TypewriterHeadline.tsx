@@ -18,11 +18,36 @@ export default function TypewriterHeadline() {
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [charCount, setCharCount] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [introReady, setIntroReady] = useState(false);
 
   const current = PHRASES[phraseIndex];
   const fullText = current.primaryPart + current.secondaryPart;
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (document.documentElement.dataset.cgIntro !== 'play') {
+      setIntroReady(true);
+      return;
+    }
+
+    let done = false;
+    const unlock = () => {
+      if (done) return;
+      done = true;
+      setIntroReady(true);
+    };
+
+    window.addEventListener('cg:intro-revealed', unlock, { once: true });
+    const fallbackTimer = setTimeout(unlock, 3500);
+
+    return () => {
+      window.removeEventListener('cg:intro-revealed', unlock);
+      clearTimeout(fallbackTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!introReady) return;
     if (
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -47,7 +72,7 @@ export default function TypewriterHeadline() {
     }
 
     return () => clearTimeout(timeout);
-  }, [charCount, isDeleting, fullText.length]);
+  }, [introReady, charCount, isDeleting, fullText.length]);
 
   const visiblePrimary = current.primaryPart.slice(
     0,

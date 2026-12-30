@@ -196,3 +196,12 @@
 .animate-terminal-cursor {
   animation: terminal-blink 1.05s steps(1, end) infinite;
 }
+
+html[data-cg-intro="skip"] .cg-launch-curtain {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+html[data-cg-intro="play"] .cg-launch-curtain {
+  display: block;
+}

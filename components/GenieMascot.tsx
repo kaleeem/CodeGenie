@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 export type GenieAction = 'spin' | 'flip' | 'magic' | 'wave' | 'lampRub' | 'sleep';
@@ -40,10 +40,18 @@ export default function GenieMascot({
 }: GenieMascotProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const rawLaunchId = useId();
+  const launchUid = rawLaunchId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const launchMaskId = `cg-launch-mask-${launchUid}`;
+  const launchGradId = `cg-launch-grad-${launchUid}`;
+  const launchCurtainRef = useRef<HTMLDivElement | null>(null);
+  const launchHoleRef = useRef<SVGCircleElement | null>(null);
+  const launchRingRef = useRef<SVGCircleElement | null>(null);
   const ctaHoveredRef = useRef(ctaHovered);
   const showHintsRef = useRef(showControls);
   const triggerActionRef = useRef<((action: GenieAction) => void) | null>(null);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
+  const [showLaunchCurtain, setShowLaunchCurtain] = useState(true);
 
   useEffect(() => {
     ctaHoveredRef.current = ctaHovered;
@@ -76,6 +84,9 @@ export default function GenieMascot({
         powerPreference: 'high-performance',
       });
     } catch {
+      document.documentElement.dataset.cgIntro = 'skip';
+      if (launchCurtainRef.current) launchCurtainRef.current.style.display = 'none';
+      queueMicrotask(() => setShowLaunchCurtain(false));
       return;
     }
 
@@ -1065,6 +1076,7 @@ export default function GenieMascot({
     };
 
     const triggerAction = (action: GenieAction, markInteracted = true) => {
+      if (launchActive) return;
       if (lifeState === 'sucking_in' || lifeState === 'angry_emerging') return;
       if (lifeState === 'in_lamp') {
         lampRattleTimer = 0.01;
@@ -1134,6 +1146,7 @@ export default function GenieMascot({
     let hasLastMove = false;
 
     const onMouseMove = (e: MouseEvent) => {
+      if (launchActive) return;
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
@@ -1225,6 +1238,7 @@ export default function GenieMascot({
     };
 
     const onWindowClick = (e: MouseEvent) => {
+      if (launchActive) return;
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('button, a, input, textarea')) return;
       if (e.detail >= 2) return;
@@ -1254,6 +1268,7 @@ export default function GenieMascot({
     };
 
     const onWindowDblClick = (e: MouseEvent) => {
+      if (launchActive) return;
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('button, a, input, textarea')) return;
       if (lifeState !== 'out') return;
@@ -1295,13 +1310,129 @@ export default function GenieMascot({
     const damp = (current: number, target: number, lambda: number, dt: number) =>
       THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
 
+    const LAUNCH_FLY_END = 1.25;      // 0.00s - 1.25s: Lamp glides smoothly to center
+    const LAUNCH_REVEAL_START = 1.65; // 1.25s - 1.65s: Anticipation hover & golden charge
+    const LAUNCH_REVEAL_END = 3.05;   // 1.65s - 3.05s: Sweeping feathered iris clears every corner
+    const LAUNCH_GLIDE_START = 2.45;  // 2.45s - 4.10s: Lamp glides home & genie emerges smoothly
+    const LAUNCH_TOTAL_END = 4.10;    // Genie settled & waving
+
+    const GOLD_BURST_COLOR = new THREE.Color(0xe0b85c);
+
+    // Restore waistcoat theme colors immediately after smoke dissolve finishes
+    const restoreVestPaletteImmediately = () => {
+      const pal = isNightTheme() ? VEST_THEME.night : VEST_THEME.day;
+      vestMat.color.copy(pal.fabric);
+      vestMat.emissive.copy(pal.emissive);
+      vestMat.emissiveIntensity = pal.fabricEmissiveInt;
+      vestLiningMat.color.copy(pal.lining);
+      vestLiningMat.emissive.copy(BLACK_COLOR);
+      vestLiningMat.emissiveIntensity = 0;
+      goldTrimMat.color.copy(pal.gold);
+      goldTrimMat.emissive.copy(pal.goldEmissive);
+      goldTrimMat.emissiveIntensity = pal.goldEmissiveInt;
+    };
+
+    const shouldPlayLaunch = (() => {
+      try {
+        if (document.documentElement.dataset.cgIntro === 'skip') return false;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+        if (window.scrollY > 40) return false;
+        return sessionStorage.getItem('cg_intro_seen') !== '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    let isDisposed = false;
+    let launchActive = shouldPlayLaunch;
+    let curtainHidden = false;
+    let launchElapsed = 0;
+    let launchBurstFired = false;
+    let launchTailReset = false;
+    let launchGenieStarted = false;
+    let launchEventDispatched = false;
+    let launchPuffCooldown = 0;
+
+    const launchProj = new THREE.Vector3();
+    const launchSpoutWorld = new THREE.Vector3();
+    const centerLampPos = new THREE.Vector3();
+    const entryStartPos = new THREE.Vector3();
+    const homeLampPos = new THREE.Vector3();
+    const launchHeroTarget = new THREE.Vector3();
+
+    const dismissLaunchCurtain = () => {
+      if (curtainHidden) return;
+      curtainHidden = true;
+      document.documentElement.dataset.cgIntro = 'skip';
+      try {
+        sessionStorage.setItem('cg_intro_seen', '1');
+      } catch {
+        // Ignore storage errors in private mode
+      }
+      if (launchCurtainRef.current) {
+        launchCurtainRef.current.style.pointerEvents = 'none';
+        launchCurtainRef.current.style.display = 'none';
+      }
+      queueMicrotask(() => {
+        if (!isDisposed) setShowLaunchCurtain(false);
+      });
+    };
+
+    const finishLaunchImmediately = () => {
+      launchActive = false;
+      introComplete = true;
+      dismissLaunchCurtain();
+
+      genieAnchor.visible = true;
+      tailVisibility = 1.0;
+      setGenieSolidOpacity(1, 0);
+      restoreVestPaletteImmediately();
+
+      lampGroup.rotation.y = 0;
+      lampGroup.rotation.z = 0;
+      geniePointLight.color.copy(NORMAL_LIGHT_COLOR);
+      geniePointLight.intensity = 2.4;
+      eyeGlowMat.emissiveIntensity = 2.3;
+
+      // Snap tail history to the current torso bottom so it never stretches from (0,0,0)
+      genieAnchor.updateMatrixWorld(true);
+      const torsoPt = new THREE.Vector3(0, -0.62, 0).applyMatrix4(genieGroup.matrixWorld);
+      for (let i = 0; i < tailSegments; i++) tailHistory[i].copy(torsoPt);
+
+      if (!launchEventDispatched) {
+        launchEventDispatched = true;
+        window.dispatchEvent(new Event('cg:intro-revealed'));
+      }
+    };
+
+    if (!launchActive) {
+      finishLaunchImmediately();
+    } else {
+      // Suppress the older smoke-only launch intro so the two don't collide
+      introComplete = true;
+      genieAnchor.visible = false;
+      tailVisibility = 0;
+      setGenieSolidOpacity(0, 1.5, 0x7c3aed);
+    }
+
+    // Instant skip on click, wheel, touch, or key (0.14s guard ignores accidental load clicks)
+    const onSkipLaunch = () => {
+      if (launchActive && launchElapsed >= 0.14) finishLaunchImmediately();
+    };
+    if (launchActive) {
+      window.addEventListener('click', onSkipLaunch);
+      window.addEventListener('wheel', onSkipLaunch, { passive: true });
+      window.addEventListener('touchstart', onSkipLaunch, { passive: true });
+      window.addEventListener('keydown', onSkipLaunch);
+    }
+
     const animate = () => {
       animFrameId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.getElapsedTime();
       const isCtaHover = ctaHoveredRef.current;
 
-      if (introComplete && lifeState === 'out') {
+      if (!launchActive && introComplete && lifeState === 'out') {
         const targetVestPalette = isNightTheme() ? VEST_THEME.night : VEST_THEME.day;
         const vestBlend = 1 - Math.exp(-5.5 * dt);
 
@@ -1343,7 +1474,7 @@ export default function GenieMascot({
       const isDetached = smoothScrollP > 0.055;
       if (isDetached !== wasDetached) {
         wasDetached = isDetached;
-        if (lifeState === 'out') {
+        if (!launchActive && lifeState === 'out') {
           spawnBurst(genieAnchor.position.clone(), 16, 0xc4b5fd, 0.9);
         }
       }
@@ -1353,6 +1484,212 @@ export default function GenieMascot({
       const lampHomeX = 0.24 * frustum.width * (frustum.width < 8 ? 0.55 : 1.0);
       const lampHomeY = -0.27 * frustum.height + window.scrollY * worldPerPixel;
 
+      const xSpread = frustum.width < 8 ? 0.65 : 1.0;
+      const targetX = pose.nx * frustum.width * xSpread;
+      const targetY = pose.ny * frustum.height + (sleepingState ? -0.18 : Math.sin(t * 2.3) * 0.11);
+      const targetZ = pose.z + (isHoveringGenie && !sleepingState ? 0.4 : 0);
+      const finalScale = pose.scale * responsiveScale;
+
+      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.5) * 0.08, 0.15);
+      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.5 + 1.2) * 0.08, 0.15);
+
+      let introSmokeVisibility = 1.0;
+      let headTargetRotY = 0;
+      let headTargetRotX = 0;
+      let headTargetRotZ = 0;
+      let eyeTargetX = 0;
+      let eyeTargetY = -0.01;
+      let isUpsideDown = false;
+      let curScale = genieAnchor.scale.x;
+
+      if (launchActive) {
+        launchElapsed += dt;
+        launchPuffCooldown -= dt;
+
+        centerLampPos.set(-0.42 * responsiveScale, -0.56 * responsiveScale, 0.8);
+        entryStartPos.set(-0.26 * frustum.width, -0.64 * frustum.height, -0.7);
+        homeLampPos.set(lampHomeX, lampHomeY, 0);
+
+        if (launchElapsed < LAUNCH_FLY_END) {
+          // BEAT 1: Graceful ease-in-out glide into the center against pure black
+          const p1 = launchElapsed / LAUNCH_FLY_END;
+          const ease = p1 < 0.5 ? 4 * p1 * p1 * p1 : 1 - Math.pow(-2 * p1 + 2, 3) / 2;
+          const arcY = Math.sin(p1 * Math.PI) * 0.48;
+
+          lampGroup.visible = true;
+          lampGroup.position.lerpVectors(entryStartPos, centerLampPos, ease);
+          lampGroup.position.y += arcY;
+          lampGroup.rotation.z = THREE.MathUtils.lerp(0.32, 0.04, ease);
+          lampGroup.rotation.y = THREE.MathUtils.lerp(-0.58, 0, ease);
+          lampGroup.scale.setScalar(THREE.MathUtils.lerp(0.42, 1.18, ease) * responsiveScale);
+
+          genieAnchor.visible = false;
+          tailVisibility = 0;
+
+          // Warm golden glow follows the lamp so obsidian metal gleams on pure black
+          lampGroup.updateMatrixWorld(true);
+          launchSpoutWorld.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          geniePointLight.position.copy(lampGroup.position).add(new THREE.Vector3(0.4, 0.8, 1.8));
+          geniePointLight.color.lerpColors(NORMAL_LIGHT_COLOR, GOLD_BURST_COLOR, ease * 0.75);
+          geniePointLight.intensity = 2.4 + ease * 1.8;
+
+          if (launchPuffCooldown <= 0) {
+            launchPuffCooldown = 0.08;
+            spawnSmokePuff(launchSpoutWorld, 1, 0.028, 0.02, 0.24, 0xe0b85c);
+          }
+        } else if (launchElapsed < LAUNCH_REVEAL_START) {
+          // ANTICIPATION BEAT: Brief hover, swell & warm golden tremor before bursting open
+          const chargeP = (launchElapsed - LAUNCH_FLY_END) / (LAUNCH_REVEAL_START - LAUNCH_FLY_END);
+
+          lampGroup.visible = true;
+          lampGroup.position.copy(centerLampPos);
+          lampGroup.position.y += Math.sin(chargeP * Math.PI) * 0.08 * responsiveScale;
+          lampGroup.rotation.z = 0.04 + Math.sin(t * 28) * 0.055 * chargeP * chargeP;
+          lampGroup.rotation.y = 0;
+          lampGroup.scale.setScalar((1.18 + Math.sin(chargeP * Math.PI * 0.5) * 0.06) * responsiveScale);
+
+          genieAnchor.visible = false;
+          tailVisibility = 0;
+
+          lampGroup.updateMatrixWorld(true);
+          launchSpoutWorld.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          geniePointLight.position.copy(launchSpoutWorld).add(new THREE.Vector3(0, 0.25, 1.6));
+          geniePointLight.color.lerpColors(NORMAL_LIGHT_COLOR, GOLD_BURST_COLOR, 0.75 + chargeP * 0.25);
+          geniePointLight.intensity = 4.2 + chargeP * 0.8;
+
+          if (launchPuffCooldown <= 0) {
+            launchPuffCooldown = 0.095;
+            spawnSmokePuff(launchSpoutWorld, 1, 0.032, 0.03, 0.28, 0xe0b85c);
+          }
+        } else {
+          // BEAT 2: Slow, sweeping feathered iris expanding straight from the spout tip
+          const revealP = Math.min(
+            (launchElapsed - LAUNCH_REVEAL_START) / (LAUNCH_REVEAL_END - LAUNCH_REVEAL_START),
+            1
+          );
+          const revealEase = revealP < 0.5
+            ? 2 * revealP * revealP
+            : 1 - Math.pow(-2 * revealP + 2, 2) / 2;
+
+          if (!launchBurstFired) {
+            launchBurstFired = true;
+            if (launchCurtainRef.current) launchCurtainRef.current.style.pointerEvents = 'none';
+            lampGroup.updateMatrixWorld(true);
+            launchSpoutWorld.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+            spawnBurst(launchSpoutWorld.clone(), 28, 0xe0b85c, 0.95);
+            spawnSmokePuff(launchSpoutWorld, 7, 0.05, 0.038, 0.44, 0xc4b5fd);
+          }
+
+          if (revealP > 0.35 && !launchEventDispatched) {
+            launchEventDispatched = true;
+            window.dispatchEvent(new Event('cg:intro-revealed'));
+          }
+
+          if (launchElapsed < LAUNCH_GLIDE_START) {
+            const shudder = Math.max(0, 1 - (launchElapsed - LAUNCH_REVEAL_START) / 0.42);
+            lampGroup.position.copy(centerLampPos);
+            lampGroup.rotation.z = 0.04 + Math.sin(t * 34) * 0.11 * shudder;
+            lampGroup.rotation.y = 0;
+            lampGroup.scale.setScalar((1.18 + shudder * 0.06) * responsiveScale);
+          } else {
+            const gp = Math.min((launchElapsed - LAUNCH_GLIDE_START) / (LAUNCH_TOTAL_END - LAUNCH_GLIDE_START), 1);
+            const gEase = gp < 0.5 ? 2 * gp * gp : 1 - Math.pow(-2 * gp + 2, 2) / 2;
+            lampGroup.position.lerpVectors(centerLampPos, homeLampPos, gEase);
+            lampGroup.rotation.z = THREE.MathUtils.lerp(0.04, 0, gEase) + Math.sin(gp * Math.PI) * -0.12;
+            lampGroup.rotation.y = 0;
+            lampGroup.scale.setScalar(THREE.MathUtils.lerp(1.18, 0.92, gEase) * responsiveScale);
+          }
+
+          // Project exact 3D spout world coordinate -> 2D SVG pixels
+          lampGroup.updateMatrixWorld(true);
+          launchSpoutWorld.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
+          launchProj.copy(launchSpoutWorld).project(camera);
+
+          const sx = (launchProj.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-launchProj.y * 0.5 + 0.5) * window.innerHeight;
+          const maxCornerDist = Math.hypot(
+            Math.max(sx, window.innerWidth - sx),
+            Math.max(sy, window.innerHeight - sy)
+          );
+          const radius = revealEase * maxCornerDist * 1.24;
+
+          if (launchHoleRef.current) {
+            launchHoleRef.current.setAttribute('cx', sx.toFixed(1));
+            launchHoleRef.current.setAttribute('cy', sy.toFixed(1));
+            launchHoleRef.current.setAttribute('r', radius.toFixed(1));
+          }
+          if (launchRingRef.current) {
+            launchRingRef.current.setAttribute('cx', sx.toFixed(1));
+            launchRingRef.current.setAttribute('cy', sy.toFixed(1));
+            launchRingRef.current.setAttribute('r', (radius * 0.9).toFixed(1));
+            launchRingRef.current.setAttribute('opacity', (Math.sin(revealP * Math.PI) * 0.72).toFixed(3));
+          }
+
+          // Hide curtain once via local flag (never spams setState each frame)
+          if (revealP >= 1 && !curtainHidden) {
+            dismissLaunchCurtain();
+          }
+
+          // BEAT 3: Overlap genie smoke-to-solid emergence while lamp glides home
+          if (launchElapsed >= LAUNCH_GLIDE_START) {
+            const ep = Math.min((launchElapsed - LAUNCH_GLIDE_START) / (LAUNCH_TOTAL_END - LAUNCH_GLIDE_START), 1);
+            const eEase = 1 - Math.pow(1 - ep, 2.6);
+            genieAnchor.visible = true;
+
+            if (!launchTailReset) {
+              launchTailReset = true;
+              for (let i = 0; i < tailSegments; i++) tailHistory[i].copy(launchSpoutWorld);
+            }
+
+            launchHeroTarget.set(targetX, targetY, targetZ);
+            genieAnchor.position.lerpVectors(launchSpoutWorld, launchHeroTarget, eEase);
+            genieAnchor.rotation.y = THREE.MathUtils.lerp(-Math.PI * 1.35, pose.rotY, eEase);
+            genieAnchor.rotation.z = THREE.MathUtils.lerp(0.28, pose.rotZ, eEase);
+            curScale = Math.max(0.03, finalScale * eEase);
+            genieAnchor.scale.setScalar(curScale);
+
+            const solidP = THREE.MathUtils.smoothstep(ep, 0.14, 0.84);
+            setGenieSolidOpacity(solidP, (1 - solidP) * 1.6, 0x7c3aed);
+            tailVisibility = THREE.MathUtils.smoothstep(ep, 0.08, 0.72);
+            geniePointLight.color.lerpColors(GOLD_BURST_COLOR, NORMAL_LIGHT_COLOR, solidP);
+            geniePointLight.intensity = THREE.MathUtils.lerp(4.0, 2.4, solidP);
+            geniePointLight.position.copy(genieAnchor.position).add(new THREE.Vector3(0, -0.3, 1.3));
+
+            if (ep < 0.72 && launchPuffCooldown <= 0) {
+              launchPuffCooldown = 0.085;
+              spawnSmokePuff(genieAnchor.position.clone(), 2, 0.05, 0.022, 0.42);
+            }
+
+            if (ep >= 0.82 && !launchGenieStarted) {
+              launchGenieStarted = true;
+              spawnBurst(genieAnchor.position.clone(), 18, 0xc4b5fd, 0.85);
+              // Set wave directly so launchActive guard on triggerAction doesn't block it
+              activeAction = 'wave';
+              actionTimer = 0;
+              setHappyEyes(true);
+            }
+
+            if (activeAction === 'wave') {
+              rightHandPos.set(1.05 + Math.sin(t * 14) * 0.16, 0.32 + Math.cos(t * 14) * 0.06, 0.35);
+              headTargetRotZ = -0.14;
+            }
+          } else {
+            const coolP = Math.min((launchElapsed - LAUNCH_REVEAL_START) / (LAUNCH_GLIDE_START - LAUNCH_REVEAL_START), 1);
+            geniePointLight.intensity = THREE.MathUtils.lerp(5.0, 4.0, coolP);
+            geniePointLight.position.copy(launchSpoutWorld).add(new THREE.Vector3(0, 0.2, 1.5));
+          }
+
+          if (launchElapsed >= LAUNCH_TOTAL_END) {
+            launchActive = false;
+            dismissLaunchCurtain();
+            tailVisibility = 1.0;
+            setGenieSolidOpacity(1, 0);
+            restoreVestPaletteImmediately();
+            geniePointLight.color.copy(NORMAL_LIGHT_COLOR);
+            geniePointLight.intensity = 2.4;
+          }
+        }
+      } else {
       let lampTargetX = lampHomeX;
       let lampTargetY = lampHomeY + Math.sin(t * 1.8) * 0.06;
       let lampTargetZ = 0;
@@ -1361,7 +1698,6 @@ export default function GenieMascot({
       let lampTargetScale = 0.92 * responsiveScale;
 
       if (lifeState === 'in_lamp') {
-        const xSpread = frustum.width < 8 ? 0.65 : 1.0;
         lampTargetX = pose.nx * frustum.width * xSpread;
         lampTargetY = pose.ny * frustum.height + Math.sin(t * 2.2) * 0.1;
         lampTargetZ = pose.z;
@@ -1383,7 +1719,6 @@ export default function GenieMascot({
           lampTargetY += Math.abs(Math.sin(t * 24)) * 0.07;
         }
       } else if (lifeState === 'angry_emerging') {
-        const xSpread = frustum.width < 8 ? 0.65 : 1.0;
         lampTargetX = pose.nx * frustum.width * xSpread - 0.15;
         lampTargetY = pose.ny * frustum.height - 0.95 * responsiveScale;
         lampTargetZ = pose.z;
@@ -1409,22 +1744,6 @@ export default function GenieMascot({
       lampSpoutPos.set(1.52, 0.96, 0).applyMatrix4(lampGroup.matrixWorld);
 
       // Genie Scroll Position & Lifecycle State Machine
-      const xSpread = frustum.width < 8 ? 0.65 : 1.0;
-      const targetX = pose.nx * frustum.width * xSpread;
-      const targetY = pose.ny * frustum.height + (sleepingState ? -0.18 : Math.sin(t * 2.3) * 0.11);
-      const targetZ = pose.z + (isHoveringGenie && !sleepingState ? 0.4 : 0);
-      const finalScale = pose.scale * responsiveScale;
-
-      const leftHandPos = new THREE.Vector3(-0.92, -0.32 + Math.sin(t * 2.5) * 0.08, 0.15);
-      const rightHandPos = new THREE.Vector3(0.92, -0.32 + Math.sin(t * 2.5 + 1.2) * 0.08, 0.15);
-
-      let introSmokeVisibility = 1.0;
-      let headTargetRotY = 0;
-      let headTargetRotX = 0;
-      let headTargetRotZ = 0;
-      let eyeTargetX = 0;
-      let eyeTargetY = -0.01;
-      let isUpsideDown = false;
 
       if (lifeState === 'sucking_in') {
         lifeTimer += dt;
@@ -1830,8 +2149,9 @@ export default function GenieMascot({
           genieGroup.rotation.y = damp(genieGroup.rotation.y, 0, 6, dt);
         }
       }
+      }
 
-      const curScale = genieAnchor.scale.x;
+      curScale = genieAnchor.scale.x;
 
       // Decay giggle burst, cooldown, and zig-zag window
       if (giggleTimer > 0) giggleTimer = Math.max(0, giggleTimer - dt);
@@ -2004,7 +2324,7 @@ export default function GenieMascot({
         upsideDownQuipShown = false;
       }
 
-      if (!showHintsRef.current || (!introComplete && lifeState === 'out')) {
+      if (launchActive || !showHintsRef.current || (!introComplete && lifeState === 'out')) {
         setBubble(null);
       } else if (lifeState === 'sucking_in') {
         setBubble('wait— no no no!');
@@ -2058,10 +2378,15 @@ export default function GenieMascot({
     animate();
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(animFrameId);
       if (pendingClickTimer !== null) {
         window.clearTimeout(pendingClickTimer);
       }
+      window.removeEventListener('click', onSkipLaunch);
+      window.removeEventListener('wheel', onSkipLaunch);
+      window.removeEventListener('touchstart', onSkipLaunch);
+      window.removeEventListener('keydown', onSkipLaunch);
       window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('click', onWindowClick);
@@ -2112,6 +2437,61 @@ export default function GenieMascot({
 
   return (
     <>
+      {showLaunchCurtain && (
+        <div
+          ref={launchCurtainRef}
+          aria-hidden="true"
+          className="cg-launch-curtain fixed inset-0 z-[35] cursor-pointer"
+        >
+          <svg className="block h-full w-full">
+            <defs>
+              {/* Black center = transparent hole revealing website; white edge = black curtain */}
+              <radialGradient id={launchGradId}>
+                <stop offset="0%" stopColor="black" />
+                <stop offset="82%" stopColor="black" />
+                <stop offset="100%" stopColor="white" />
+              </radialGradient>
+              <mask
+                id={launchMaskId}
+                maskUnits="userSpaceOnUse"
+                x="0"
+                y="0"
+                width="100%"
+                height="100%"
+              >
+                <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                <circle
+                  ref={launchHoleRef}
+                  cx="-999"
+                  cy="-999"
+                  r="0"
+                  fill={`url(#${launchGradId})`}
+                />
+              </mask>
+            </defs>
+
+            <rect
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              fill="#000000"
+              mask={`url(#${launchMaskId})`}
+            />
+            <circle
+              ref={launchRingRef}
+              cx="-999"
+              cy="-999"
+              r="0"
+              fill="none"
+              stroke="rgba(224, 184, 92, 0.62)"
+              strokeWidth="1.6"
+              opacity="0"
+            />
+          </svg>
+        </div>
+      )}
+
       {/* Fixed, Non-Blocking Full-Viewport 3D Overlay */}
       <div
         ref={stageRef}
