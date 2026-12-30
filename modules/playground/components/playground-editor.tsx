@@ -46,7 +46,6 @@ export const PlaygroundEditor = ({
   } | null>(null)
   const isAcceptingSuggestionRef = useRef(false)
   const suggestionAcceptedRef = useRef(false)
-  const tabCommandRef = useRef<any>(null)
 
   const onTriggerSuggestionRef = useRef(onTriggerSuggestion)
   onTriggerSuggestionRef.current = onTriggerSuggestion
@@ -357,12 +356,8 @@ export const PlaygroundEditor = ({
       onTriggerSuggestionRef.current("completion", editor)
     })
 
-    // CRITICAL: Override Tab key with high priority and prevent default Monaco behavior
-    if (tabCommandRef.current) {
-      tabCommandRef.current.dispose()
-    }
-
-    tabCommandRef.current = editor.addCommand(
+    // Override Tab key with high priority and prevent default Monaco behavior
+    editor.addCommand(
       monaco.KeyCode.Tab,
       () => {
         console.log("TAB PRESSED", {
@@ -484,10 +479,6 @@ export const PlaygroundEditor = ({
       if (inlineCompletionProviderRef.current) {
         inlineCompletionProviderRef.current.dispose()
         inlineCompletionProviderRef.current = null
-      }
-      if (tabCommandRef.current) {
-        tabCommandRef.current.dispose()
-        tabCommandRef.current = null
       }
     }
   }, [])
