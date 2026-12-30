@@ -150,56 +150,61 @@ const WebContainerPreview = forwardRef<
       };
     }, []);
 
-    const pipeOutputToTerminal = useCallback((proc: WebContainerProcess) => {
-      proc.output
-        .pipeTo(
-          new WritableStream({
-            write(data) {
-              if (terminalRef.current?.writeToTerminal) {
-                terminalRef.current.writeToTerminal(data);
-              }
-            },
-          })
-        )
-        .catch(() => undefined);
+    const writeLog = useCallback((text: string) => {
+      if (mountedRef.current && terminalRef.current?.writeToTerminal) {
+        terminalRef.current.writeToTerminal(text);
+      }
     }, []);
 
-    const attachServerReadyListener = useCallback((container: WebContainer) => {
-      serverReadyUnsubRef.current?.();
-      serverReadyUnsubRef.current = container.on(
-        "server-ready",
-        (_port: number, url: string) => {
-          if (!mountedRef.current) return;
+    const pipeOutputToTerminal = useCallback(
+      (proc: WebContainerProcess) => {
+        proc.output
+          .pipeTo(
+            new WritableStream({
+              write(data) {
+                writeLog(data);
+              },
+            })
+          )
+          .catch(() => undefined);
+      },
+      [writeLog]
+    );
 
-          if (isRestartingRef.current) {
-            if (terminalRef.current?.writeToTerminal) {
-              terminalRef.current.writeToTerminal(
-                `Server restarted at ${url}\r\n`
-              );
+    const attachServerReadyListener = useCallback(
+      (container: WebContainer) => {
+        serverReadyUnsubRef.current?.();
+        serverReadyUnsubRef.current = container.on(
+          "server-ready",
+          (_port: number, url: string) => {
+            if (!mountedRef.current) return;
+
+            if (isRestartingRef.current) {
+              writeLog(`Server restarted at ${url}\r\n`);
+              setPreviewUrl(url);
+              setIframeKey((k) => k + 1);
+              isRestartingRef.current = false;
+              restartDoneResolveRef.current?.();
+              restartDoneResolveRef.current = null;
+              return;
             }
-            setPreviewUrl(url);
-            setIframeKey((k) => k + 1);
-            isRestartingRef.current = false;
-            restartDoneResolveRef.current?.();
-            restartDoneResolveRef.current = null;
-            return;
-          }
 
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(`Server ready at ${url}\r\n`);
+            writeLog(`Server ready at ${url}\r\n`);
+            setPreviewUrl(url);
+            setIsSetupComplete(true);
+            isSetupCompleteRef.current = true;
+            setIsSetupInProgress(false);
           }
-          setPreviewUrl(url);
-          setIsSetupComplete(true);
-          isSetupCompleteRef.current = true;
-          setIsSetupInProgress(false);
-        }
-      );
-    }, []);
+        );
+      },
+      [writeLog]
+    );
 
     const restartIfNoWatcher = useCallback(async () => {
-      if (!instance || !isSetupCompleteRef.current) return;
+      if (!instance || !isSetupCompleteRef.current || !mountedRef.current) return;
 
       const script = await readStartScript(instance);
+      if (!mountedRef.current) return;
       const effectiveScript = script.command ? script : startScriptRef.current;
       if (!effectiveScript || hasFileWatcher(effectiveScript.command)) {
         return;
@@ -214,6 +219,7 @@ const WebContainerPreview = forwardRef<
       do {
         pendingRestartRef.current = false;
         const latestScript = await readStartScript(instance);
+        if (!mountedRef.current) break;
         const currentScript: StartScriptInfo | null = latestScript.command
           ? latestScript
           : startScriptRef.current;
@@ -223,11 +229,7 @@ const WebContainerPreview = forwardRef<
         startScriptRef.current = currentScript;
 
         isRestartingRef.current = true;
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            `\r\nRestarting server (npm run ${currentScript.name})...\r\n`
-          );
-        }
+        writeLog(`\r\nRestarting server (npm run ${currentScript.name})...\r\n`);
 
         const oldProc = serverProcessRef.current;
         serverProcessRef.current = null;
@@ -277,11 +279,7 @@ const WebContainerPreview = forwardRef<
               .then((exitCode) => {
                 if (!settled && isRestartingRef.current && mountedRef.current) {
                   isRestartingRef.current = false;
-                  if (terminalRef.current?.writeToTerminal) {
-                    terminalRef.current.writeToTerminal(
-                      `Server exited with code ${exitCode}\r\n`
-                    );
-                  }
+                  writeLog(`Server exited with code ${exitCode}\r\n`);
                 }
                 finish();
               })
@@ -293,14 +291,10 @@ const WebContainerPreview = forwardRef<
         } catch (err) {
           isRestartingRef.current = false;
           const message = err instanceof Error ? err.message : String(err);
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              `Failed to restart server: ${message}\r\n`
-            );
-          }
+          writeLog(`Failed to restart server: ${message}\r\n`);
         }
       } while (pendingRestartRef.current && mountedRef.current);
-    }, [instance, pipeOutputToTerminal]);
+    }, [instance, pipeOutputToTerminal, writeLog]);
 
     useImperativeHandle(
       ref,
@@ -322,7 +316,9 @@ const WebContainerPreview = forwardRef<
 
     useEffect(() => {
       async function setupContainer() {
-        if (!instance || isSetupComplete || isSetupInProgress) return;
+        if (!instance || isSetupComplete || isSetupInProgress || !mountedRef.current) {
+          return;
+        }
 
         try {
           setIsSetupInProgress(true);
@@ -333,15 +329,14 @@ const WebContainerPreview = forwardRef<
               "package.json",
               "utf8"
             );
+            if (!mountedRef.current) return;
 
             if (packageJsonExists) {
-              if (terminalRef.current?.writeToTerminal) {
-                terminalRef.current.writeToTerminal(
-                  "Reconnecting to existing WebContainer session...\r\n"
-                );
-              }
+              writeLog("Reconnecting to existing WebContainer session...\r\n");
 
-              startScriptRef.current = await readStartScript(instance);
+              const reconnectScript = await readStartScript(instance);
+              if (!mountedRef.current) return;
+              startScriptRef.current = reconnectScript;
               attachServerReadyListener(instance);
 
               setCurrentStep(4);
@@ -351,47 +346,38 @@ const WebContainerPreview = forwardRef<
               return;
             }
           } catch {
+            if (!mountedRef.current) return;
             // Not yet mounted
           }
 
           // Step 1: transform data
           setCurrentStep(1);
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              "Transforming template data...\r\n"
-            );
-          }
+          writeLog("Transforming template data...\r\n");
 
           // @ts-ignore
           const files = transformToWebContainerFormat(templateData);
           setCurrentStep(2);
 
           // Step 2: Mount files
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              "Mounting files to WebContainer...\r\n"
-            );
-          }
+          writeLog("Mounting files to WebContainer...\r\n");
           await instance.mount(files);
+          if (!mountedRef.current) return;
 
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              "Files mounted successfully\r\n"
-            );
-          }
+          writeLog("Files mounted successfully\r\n");
           setCurrentStep(3);
 
           // Step 3: Install dependencies
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              "Installing dependencies...\r\n"
-            );
-          }
+          writeLog("Installing dependencies...\r\n");
 
           const installProcess = await instance.spawn("npm", ["install"]);
+          if (!mountedRef.current) {
+            installProcess.kill();
+            return;
+          }
           pipeOutputToTerminal(installProcess);
 
           const installExitCode = await installProcess.exit;
+          if (!mountedRef.current) return;
 
           if (installExitCode !== 0) {
             throw new Error(
@@ -399,22 +385,17 @@ const WebContainerPreview = forwardRef<
             );
           }
 
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              "Dependencies installed successfully\r\n"
-            );
-          }
+          writeLog("Dependencies installed successfully\r\n");
           setCurrentStep(4);
 
           // Step 4: Start the server with matching script
           const startScript = await readStartScript(instance);
+          if (!mountedRef.current) return;
           startScriptRef.current = startScript;
 
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              `Starting development server (npm run ${startScript.name})...\r\n`
-            );
-          }
+          writeLog(
+            `Starting development server (npm run ${startScript.name})...\r\n`
+          );
 
           attachServerReadyListener(instance);
 
@@ -422,14 +403,17 @@ const WebContainerPreview = forwardRef<
             "run",
             startScript.name,
           ]);
+          if (!mountedRef.current) {
+            startProcess.kill();
+            return;
+          }
           serverProcessRef.current = startProcess;
           pipeOutputToTerminal(startProcess);
         } catch (err) {
+          if (!mountedRef.current) return;
           console.error("Error setting up container:", err);
           const errorMessage = err instanceof Error ? err.message : String(err);
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(`Error: ${errorMessage}\r\n`);
-          }
+          writeLog(`Error: ${errorMessage}\r\n`);
           setSetupError(errorMessage);
           setIsSetupInProgress(false);
         }
@@ -443,6 +427,7 @@ const WebContainerPreview = forwardRef<
       isSetupInProgress,
       attachServerReadyListener,
       pipeOutputToTerminal,
+      writeLog,
     ]);
 
   if (isLoading) {

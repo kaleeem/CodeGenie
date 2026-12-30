@@ -91,6 +91,9 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
     const term = useRef<XTermTerminal | null>(null);
     const fitAddon = useRef<XTermFitAddon | null>(null);
     const searchAddon = useRef<XTermSearchAddon | null>(null);
+    const fitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isDisposedRef = useRef(true);
     const themeRef = useRef(theme);
     themeRef.current = theme;
     const pendingWrites = useRef<string[]>([]);
@@ -122,8 +125,28 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
       }
     }, [writePrompt]);
 
+    const safeFit = useCallback(() => {
+      const container = terminalRef.current;
+      const terminal = term.current;
+      const addon = fitAddon.current;
+      if (!container || !terminal || !addon || isDisposedRef.current) return;
+      if (
+        !container.isConnected ||
+        container.clientWidth === 0 ||
+        container.clientHeight === 0
+      ) {
+        return;
+      }
+      try {
+        addon.fit();
+      } catch {
+        // Ignore transient layout races during unmount/teardown
+      }
+    }, []);
+
     useImperativeHandle(ref, () => ({
       writeToTerminal: (data: string) => {
+        if (isDisposedRef.current) return;
         if (term.current) {
           term.current.write(data);
         } else {
@@ -131,10 +154,12 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
         }
       },
       clearTerminal: () => {
-        clearTerminal();
+        if (!isDisposedRef.current) {
+          clearTerminal();
+        }
       },
       focusTerminal: () => {
-        if (term.current) {
+        if (!isDisposedRef.current && term.current) {
           term.current.focus();
         }
       },
@@ -186,21 +211,25 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
 
           currentProcess.current = process;
 
-          process.output.pipeTo(
-            new WritableStream({
-              write(data) {
-                if (term.current) {
-                  term.current.write(data);
-                }
-              },
-            })
-          );
+          process.output
+            .pipeTo(
+              new WritableStream({
+                write(data) {
+                  if (!isDisposedRef.current && term.current) {
+                    term.current.write(data);
+                  }
+                },
+              })
+            )
+            .catch(() => undefined);
 
           await process.exit;
           currentProcess.current = null;
-          writePrompt();
+          if (!isDisposedRef.current && term.current) {
+            writePrompt();
+          }
         } catch {
-          if (term.current) {
+          if (!isDisposedRef.current && term.current) {
             term.current.writeln(`\r\nCommand not found: ${command}`);
             writePrompt();
           }
@@ -310,7 +339,7 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
         import("xterm-addon-search"),
       ]);
 
-      if (isCancelled() || !terminalRef.current || term.current) return;
+      if (isCancelled() || isDisposedRef.current || !terminalRef.current || term.current) return;
 
       const terminal = new Terminal({
         cursorBlink: true,
@@ -342,8 +371,14 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
 
       terminal.onData(handleTerminalInput);
 
-      setTimeout(() => {
-        fitAddonInstance.fit();
+      if (fitTimerRef.current !== null) {
+        clearTimeout(fitTimerRef.current);
+      }
+      fitTimerRef.current = setTimeout(() => {
+        fitTimerRef.current = null;
+        if (!isCancelled() && !isDisposedRef.current) {
+          safeFit();
+        }
       }, 100);
 
       terminal.writeln("CodeGenie WebContainer Terminal");
@@ -357,7 +392,7 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
       writePrompt();
 
       return terminal;
-    }, [handleTerminalInput, writePrompt]);
+    }, [handleTerminalInput, safeFit, writePrompt]);
 
     const connectToWebContainer = useCallback(async () => {
       if (!webContainerInstance || !term.current) return;
@@ -416,36 +451,59 @@ const TerminalComponent = forwardRef<TerminalRef, TerminalProps>(
 
     useEffect(() => {
       let cancelled = false;
-      initializeTerminal(() => cancelled);
+      isDisposedRef.current = false;
+      const container = terminalRef.current;
+
+      void initializeTerminal(() => cancelled);
 
       const resizeObserver = new ResizeObserver(() => {
-        if (fitAddon.current) {
-          setTimeout(() => {
-            fitAddon.current?.fit();
-          }, 100);
+        if (isDisposedRef.current || !fitAddon.current) return;
+        if (resizeTimerRef.current !== null) {
+          clearTimeout(resizeTimerRef.current);
         }
+        resizeTimerRef.current = setTimeout(() => {
+          resizeTimerRef.current = null;
+          if (!cancelled && !isDisposedRef.current) {
+            safeFit();
+          }
+        }, 100);
       });
 
-      if (terminalRef.current) {
-        resizeObserver.observe(terminalRef.current);
+      if (container) {
+        resizeObserver.observe(container);
       }
 
       return () => {
         cancelled = true;
+        isDisposedRef.current = true;
+        if (fitTimerRef.current !== null) {
+          clearTimeout(fitTimerRef.current);
+          fitTimerRef.current = null;
+        }
+        if (resizeTimerRef.current !== null) {
+          clearTimeout(resizeTimerRef.current);
+          resizeTimerRef.current = null;
+        }
         resizeObserver.disconnect();
         if (currentProcess.current) {
           currentProcess.current.kill();
+          currentProcess.current = null;
         }
         if (shellProcess.current) {
           shellProcess.current.kill();
+          shellProcess.current = null;
         }
+        fitAddon.current = null;
+        searchAddon.current = null;
+        pendingWrites.current = [];
         if (term.current) {
           term.current.dispose();
           term.current = null;
           setIsTerminalReady(false);
+          setIsConnected(false);
         }
       };
-    }, [initializeTerminal]);
+    }, [initializeTerminal, safeFit]);
 
     useEffect(() => {
       if (term.current) {
