@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -49,18 +59,20 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 const MainPlaygroundPage = () => {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [isPreviewVisible, setIsPreviewVisible] = useState(true);
   const [isExplorerOpen, setIsExplorerOpen] = useState(true);
   const [mobileExplorerOpen, setMobileExplorerOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<"Code" | "Preview" | "Terminal">(
     "Code"
   );
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   const {
     playgroundData,
@@ -103,15 +115,24 @@ const MainPlaygroundPage = () => {
 
   const lastSyncedContent = useRef<Map<string, string>>(new Map());
   const previewRef = useRef<WebContainerPreviewHandle | null>(null);
+  const pendingLeaveActionRef = useRef<(() => void) | null>(null);
+  const hasUnsavedChangesRef = useRef(false);
+  const guardPushedRef = useRef(false);
+  const allowNavigationRef = useRef(false);
 
   useEffect(() => {
+    const syncedContent = lastSyncedContent.current;
     resetExplorer();
     setPlaygroundId(id);
-    lastSyncedContent.current.clear();
+    syncedContent.clear();
+    guardPushedRef.current = false;
+    allowNavigationRef.current = false;
+    pendingLeaveActionRef.current = null;
+    setLeaveDialogOpen(false);
 
     return () => {
       resetExplorer();
-      lastSyncedContent.current.clear();
+      syncedContent.clear();
     };
   }, [id, resetExplorer, setPlaygroundId]);
 
@@ -219,6 +240,131 @@ const MainPlaygroundPage = () => {
   const activeFile = openFiles.find((file) => file.id === activeFileId);
   const unsavedCount = openFiles.filter((file) => file.hasUnsavedChanges).length;
   const hasUnsavedChanges = unsavedCount > 0;
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
+
+  const requestLeave = useCallback((action: () => void) => {
+    pendingLeaveActionRef.current = action;
+    setLeaveDialogOpen(true);
+  }, []);
+
+  const confirmLeave = useCallback(() => {
+    const action = pendingLeaveActionRef.current;
+    pendingLeaveActionRef.current = null;
+    setLeaveDialogOpen(false);
+    if (action) action();
+  }, []);
+
+  const cancelLeave = useCallback(() => {
+    pendingLeaveActionRef.current = null;
+    setLeaveDialogOpen(false);
+  }, []);
+
+  // Warn on tab close / reload when there are unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // Warn on in-app link clicks when there are unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+
+      const anchor = (e.target as Element | null)?.closest("a[href]");
+      if (!anchor || !(anchor instanceof HTMLAnchorElement)) return;
+      if (
+        anchor.getAttribute("target") === "_blank" ||
+        anchor.hasAttribute("download")
+      ) {
+        return;
+      }
+
+      const rawHref = anchor.getAttribute("href");
+      if (!rawHref || rawHref.startsWith("#")) return;
+
+      const nextUrl = new URL(anchor.href, window.location.href);
+      if (nextUrl.origin !== window.location.origin) return;
+      if (
+        nextUrl.pathname === window.location.pathname &&
+        nextUrl.search === window.location.search &&
+        nextUrl.hash === window.location.hash
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+      requestLeave(() => {
+        allowNavigationRef.current = true;
+        guardPushedRef.current = false;
+        router.push(`${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      });
+    };
+
+    document.addEventListener("click", handleDocumentClick, true);
+    return () => document.removeEventListener("click", handleDocumentClick, true);
+  }, [hasUnsavedChanges, requestLeave, router]);
+
+  // Push one history guard entry when edits become unsaved
+  useEffect(() => {
+    if (hasUnsavedChanges && !guardPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state ?? {}), __cgUnsavedGuard: id },
+        "",
+        window.location.href
+      );
+      guardPushedRef.current = true;
+    }
+  }, [hasUnsavedChanges, id]);
+
+  // Warn on browser Back/Forward while edits are unsaved
+  useEffect(() => {
+    const handlePopState = () => {
+      if (allowNavigationRef.current) {
+        allowNavigationRef.current = false;
+        return;
+      }
+
+      if (hasUnsavedChangesRef.current) {
+        window.history.pushState(
+          { ...(window.history.state ?? {}), __cgUnsavedGuard: id },
+          "",
+          window.location.href
+        );
+        guardPushedRef.current = true;
+        requestLeave(() => {
+          allowNavigationRef.current = true;
+          guardPushedRef.current = false;
+          window.history.go(-2);
+        });
+        return;
+      }
+
+      if (guardPushedRef.current) {
+        guardPushedRef.current = false;
+        allowNavigationRef.current = true;
+        window.history.back();
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [id, requestLeave]);
 
   const handleFileSelect = (file: TemplateFile, parentPath?: string) => {
     openFile(file, parentPath);
@@ -426,21 +572,17 @@ const MainPlaygroundPage = () => {
         {/* Single full-width header bar */}
         <header className="flex h-15 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--panel)] px-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Back to projects"
-                  asChild
-                >
-                  <Link href="/dashboard">
-                    <ArrowLeft className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Back to projects</TooltipContent>
-            </Tooltip>
+            <Button
+              variant="ghost"
+              size="sm"
+              asChild
+              className="h-9 shrink-0 gap-1.5 px-2.5 text-xs sm:text-sm"
+            >
+              <Link href="/dashboard">
+                <ArrowLeft className="h-4 w-4" />
+                <span>Projects</span>
+              </Link>
+            </Button>
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -783,6 +925,37 @@ const MainPlaygroundPage = () => {
           </div>
         </div>
       </div>
+
+      <AlertDialog
+        open={leaveDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) cancelLeave();
+        }}
+      >
+        <AlertDialogContent className="rounded-2xl border-[var(--line)] bg-[var(--panel)] text-[var(--ink)]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[var(--muted-ink)]">
+              You have {unsavedCount} unsaved file{unsavedCount === 1 ? "" : "s"}
+              . If you leave now, your unsaved changes will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={cancelLeave}
+              className="border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--raised)]"
+            >
+              Stay
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmLeave}
+              className="bg-[var(--brand)] text-white hover:bg-[var(--brand-hover)]"
+            >
+              Leave without saving
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 };
